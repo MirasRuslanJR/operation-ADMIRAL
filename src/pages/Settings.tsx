@@ -1,0 +1,294 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Database, Download, FileJson, Trash2, Upload } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { useStore, snapshotData } from '../store/useStore';
+import { toast, confirmAction } from '../store/ui';
+import { useMinute } from '../hooks';
+import { Button, Field, Input, PageHeader, Panel, PanelHeader, Segmented, Select, Toggle } from '../components/ui';
+import { TIMEZONES } from '../lib/meta';
+import type { AppSettings, NotificationPrefs } from '../lib/types';
+import { buildBackup, downloadFile, parseBackup, tasksToCsv } from '../lib/data';
+import { storageBackend } from '../lib/storage';
+import { requestNotificationPermission } from '../lib/notify';
+import { fmtIso } from '../lib/time';
+
+export default function SettingsPage() {
+  const now = useMinute();
+  const settings = useStore((s) => s.settings);
+  const counts = useStore(useShallow((s) => ({ tasks: s.tasks.length, goals: s.goals.length, projects: s.projects.length, habits: s.habits.length, sessions: s.focusSessions.length, reviews: s.weeklyReviews.length })));
+  const { updateSettings, replaceAll, resetAll } = useStore.getState();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(settings.projectName);
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [lastBackup, setLastBackup] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('admiral.lastBackup');
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => setName(settings.projectName), [settings.projectName]);
+  useEffect(() => {
+    navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(null));
+  }, []);
+
+  const set = (patch: Partial<AppSettings>) => updateSettings(patch);
+  const setN = (patch: Partial<NotificationPrefs>) => updateSettings({ notifications: { ...settings.notifications, ...patch } });
+
+  const exportJson = () => {
+    downloadFile(`admiral-backup-${now.date}.json`, JSON.stringify(buildBackup(snapshotData()), null, 2), 'application/json');
+    const ts = new Date().toISOString();
+    try {
+      localStorage.setItem('admiral.lastBackup', ts);
+    } catch {
+      /* ignore */
+    }
+    setLastBackup(ts);
+    toast({ title: 'Резервная копия сохранена', body: `admiral-backup-${now.date}.json`, tone: 'success' });
+  };
+
+  const importJson = async (file: File) => {
+    try {
+      const text = await file.text();
+      const data = parseBackup(text);
+      const ok = await confirmAction({
+        title: 'Восстановить данные из копии?',
+        body: `В файле: задач ${data.tasks.length}, целей ${data.goals.length}, проектов ${data.projects.length}, привычек ${data.habits.length}.\nТекущие данные будут заменены. Перед заменой будет автоматически скачана копия текущих данных.`,
+        confirmLabel: 'Восстановить',
+        danger: true,
+      });
+      if (!ok) return;
+      downloadFile(`admiral-before-restore-${now.date}.json`, JSON.stringify(buildBackup(snapshotData()), null, 2), 'application/json');
+      replaceAll(data);
+      toast({ title: 'Данные восстановлены', tone: 'success' });
+    } catch (e) {
+      toast({ title: 'Не удалось восстановить', body: e instanceof Error ? e.message : 'Неизвестная ошибка', tone: 'error' });
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const wipe = async () => {
+    const ok = await confirmAction({
+      title: 'Удалить все данные?',
+      body: 'Будут удалены все задачи, цели, проекты, привычки, сессии, отчёты и история. Действие необратимо. Рекомендуется сначала сохранить резервную копию.',
+      confirmLabel: 'Удалить всё',
+      danger: true,
+      typeToConfirm: 'УДАЛИТЬ',
+    });
+    if (!ok) return;
+    resetAll();
+    toast({ title: 'Все данные удалены', body: 'Восстановлена начальная структура операции.', tone: 'info' });
+  };
+
+  return (
+    <div>
+      <PageHeader code="11 · SETTINGS" title="Settings" subtitle="Изменения сохраняются автоматически." />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
+        <Panel>
+          <PanelHeader code="01" title="Операция" />
+          <div className="flex flex-col gap-3 px-4 pb-5 sm:px-5">
+            <Field label="Название проекта">
+              <div className="flex gap-2">
+                <Input value={name} onChange={(e) => setName(e.target.value)} />
+                <Button disabled={!name.trim() || name === settings.projectName} onClick={() => (set({ projectName: name.trim() }), toast({ title: 'Название сохранено', tone: 'success' }))}>
+                  Сохранить
+                </Button>
+              </div>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Начало операции">
+                <Input type="date" value={settings.operationStart} onChange={(e) => e.target.value && set({ operationStart: e.target.value })} />
+              </Field>
+              <Field label="Конец операции">
+                <Input type="date" value={settings.operationEnd} onChange={(e) => e.target.value && e.target.value > settings.operationStart && set({ operationEnd: e.target.value })} />
+              </Field>
+              <Field label="Учебная цель в день, мин">
+                <Input type="number" min={0} step={15} value={settings.dailyStudyTargetMinutes} onChange={(e) => set({ dailyStudyTargetMinutes: Math.max(0, Number(e.target.value) || 0) })} />
+              </Field>
+              <Field label="Фокус по умолчанию">
+                <Select
+                  value={`${settings.focusWork}/${settings.focusBreak}`}
+                  onChange={(e) => {
+                    const [w, b] = e.target.value.split('/').map(Number);
+                    set({ focusWork: w, focusBreak: b });
+                  }}
+                >
+                  <option value="25/5">25 / 5</option>
+                  <option value="45/10">45 / 10</option>
+                  <option value="50/10">50 / 10</option>
+                </Select>
+              </Field>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel delay={0.04}>
+          <PanelHeader code="02" title="Регион и формат" />
+          <div className="grid grid-cols-2 gap-3 px-4 pb-5 sm:px-5">
+            <Field label="Часовой пояс" className="col-span-2">
+              <Select value={settings.timezone} onChange={(e) => set({ timezone: e.target.value })}>
+                {TIMEZONES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Формат времени">
+              <Segmented
+                value={settings.timeFormat}
+                onChange={(v) => set({ timeFormat: v })}
+                options={[
+                  { value: '24h', label: '24 ч' },
+                  { value: '12h', label: '12 ч' },
+                ]}
+              />
+            </Field>
+            <Field label="Первый день недели">
+              <Segmented
+                value={String(settings.weekStartsOn) as '0' | '1'}
+                onChange={(v) => set({ weekStartsOn: Number(v) as 0 | 1 })}
+                options={[
+                  { value: '1', label: 'Пн' },
+                  { value: '0', label: 'Вс' },
+                ]}
+              />
+            </Field>
+            <Field label="Язык интерфейса" className="col-span-2">
+              <div className="flex h-10 items-center text-sm text-mute">Русский</div>
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel delay={0.08}>
+          <PanelHeader code="03" title="Внешний вид и анимации" />
+          <div className="flex flex-col gap-3 px-4 pb-5 sm:px-5">
+            <Field label="Тема">
+              <Segmented
+                value={settings.theme}
+                onChange={(v) => set({ theme: v })}
+                options={[
+                  { value: 'NAVAL', label: 'Dark Naval' },
+                  { value: 'ABYSS', label: 'Abyss (темнее)' },
+                ]}
+              />
+            </Field>
+            <Field label="Анимации">
+              <Segmented
+                value={settings.animations}
+                onChange={(v) => set({ animations: v })}
+                options={[
+                  { value: 'FULL', label: 'Полные' },
+                  { value: 'REDUCED', label: 'Минимальные' },
+                ]}
+              />
+            </Field>
+            <Field label="Reduced Motion">
+              <Segmented
+                value={settings.reducedMotion}
+                onChange={(v) => set({ reducedMotion: v })}
+                options={[
+                  { value: 'SYSTEM', label: 'Как в системе' },
+                  { value: 'ON', label: 'Включено' },
+                  { value: 'OFF', label: 'Выключено' },
+                ]}
+              />
+            </Field>
+            <Field label="3D-сцена" hint="При отключении или недоступности WebGL показывается 2D-компас.">
+              <Segmented
+                value={settings.scene3d}
+                onChange={(v) => set({ scene3d: v })}
+                options={[
+                  { value: 'AUTO', label: 'Авто' },
+                  { value: 'ON', label: 'Включена' },
+                  { value: 'OFF', label: 'Выключена' },
+                ]}
+              />
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel delay={0.12}>
+          <PanelHeader code="04" title="Напоминания" />
+          <div className="flex flex-col px-4 pb-5 sm:px-5">
+            <Toggle checked={settings.notifications.enabled} onChange={(v) => setN({ enabled: v })} label="Напоминания включены" description="Показываются внутри приложения, каждое — один раз." />
+            <Toggle
+              checked={settings.notifications.browser}
+              onChange={async (v) => {
+                if (v) {
+                  const p = await requestNotificationPermission();
+                  if (p !== 'granted') {
+                    toast({ title: 'Системные уведомления недоступны', body: p === 'unsupported' ? 'Браузер их не поддерживает.' : 'Разрешение не выдано в браузере.', tone: 'warning' });
+                    return;
+                  }
+                }
+                setN({ browser: v });
+              }}
+              label="Системные уведомления"
+              description="Когда вкладка свёрнута. Требуется разрешение браузера."
+            />
+            <div className="hairline my-2" />
+            <Toggle checked={settings.notifications.deadlines} onChange={(v) => setN({ deadlines: v })} label="Приближается дедлайн" />
+            <Toggle checked={settings.notifications.unfinished} onChange={(v) => setN({ unfinished: v })} label="Незавершённые обязательные задачи (после 19:00)" />
+            <Toggle checked={settings.notifications.sessions} onChange={(v) => setN({ sessions: v })} label="Начало запланированной задачи / привычки" />
+            <Toggle checked={settings.notifications.weeklyReview} onChange={(v) => setN({ weeklyReview: v })} label="Время еженедельного анализа" />
+            <Toggle checked={settings.notifications.events} onChange={(v) => setN({ events: v })} label="СОР, контрольные, экзамены" />
+          </div>
+        </Panel>
+
+        <Panel className="lg:col-span-2" delay={0.16}>
+          <PanelHeader code="05" title="Данные" />
+          <div className="grid grid-cols-1 gap-5 px-4 pb-5 sm:px-5 md:grid-cols-3">
+            <DataBlock icon={<Database className="size-4" />} title="Хранилище">
+              <p className="num text-sm text-mute">
+                {storageBackend()} · {persisted == null ? 'статус неизвестен' : persisted ? 'защищено от очистки' : 'браузер может очистить при нехватке места'}
+              </p>
+              <p className="num text-xs text-dim">
+                задач {counts.tasks} · целей {counts.goals} · проектов {counts.projects} · привычек {counts.habits} · сессий {counts.sessions} · отчётов {counts.reviews}
+              </p>
+              <p className="text-xs text-dim">Данные хранятся только в этом браузере на этом устройстве.</p>
+            </DataBlock>
+            <DataBlock icon={<FileJson className="size-4" />} title="Резервная копия">
+              <p className="text-xs text-dim">Последняя: {lastBackup ? fmtIso(lastBackup) : 'не создавалась'}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button icon={<Download className="size-4" />} onClick={exportJson}>
+                  Экспорт JSON
+                </Button>
+                <Button icon={<Upload className="size-4" />} onClick={() => fileRef.current?.click()}>
+                  Восстановить
+                </Button>
+                <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+              </div>
+              <Button
+                variant="ghost"
+                icon={<Download className="size-4" />}
+                onClick={() => downloadFile(`admiral-task-history-${now.date}.csv`, tasksToCsv(useStore.getState().tasks), 'text/csv;charset=utf-8')}
+              >
+                История задач в CSV
+              </Button>
+            </DataBlock>
+            <DataBlock icon={<Trash2 className="size-4 text-err" />} title="Удаление">
+              <p className="text-xs text-dim">Удаляет все пользовательские данные. Структура OPERATION ADMIRAL 2029 будет создана заново.</p>
+              <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={wipe}>
+                Удалить все данные
+              </Button>
+            </DataBlock>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function DataBlock({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-line2 bg-bg/30 p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold">
+        {icon}
+        {title}
+      </div>
+      {children}
+    </div>
+  );
+}
