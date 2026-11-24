@@ -1,7 +1,8 @@
-import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import type { SceneState } from './CommandScene';
-import { useMediaQuery, useReducedMotion } from '../hooks';
+import { useMediaQuery, useMinute, useReducedMotion } from '../hooks';
+import { isOverdue } from '../lib/stats';
 import { useStore } from '../store/useStore';
 
 const CommandScene = lazy(() => import('./CommandScene'));
@@ -29,10 +30,10 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
 }
 
 const STATE_COLOR: Record<SceneState, string> = {
-  ACTIVE: '#55D6E8',
-  COMPLETE: '#50C99A',
-  NEUTRAL: '#6F8FD8',
-  WARNING: '#F3B94F',
+  ACTIVE: 'var(--color-cyan)',
+  COMPLETE: 'var(--color-ok)',
+  NEUTRAL: 'var(--color-mute)',
+  WARNING: 'var(--color-warn)',
 };
 
 /** 2D-компас: используется, если WebGL недоступен или 3D отключено */
@@ -44,7 +45,7 @@ export function CompassFallback({ state, progress }: { state: SceneState; progre
   return (
     <div className="flex size-full items-center justify-center">
       <svg viewBox="0 0 300 300" className="h-full max-h-[320px] w-auto">
-        <circle cx="150" cy="150" r="140" fill="none" stroke="#1a2738" />
+        <circle cx="150" cy="150" r="140" fill="none" stroke="var(--color-line2)" />
         {Array.from({ length: 72 }).map((_, i) => {
           const a = (i / 72) * Math.PI * 2;
           const major = i % 6 === 0;
@@ -55,7 +56,7 @@ export function CompassFallback({ state, progress }: { state: SceneState; progre
               y1={150 + Math.sin(a) * 132}
               x2={150 + Math.cos(a) * (major ? 120 : 126)}
               y2={150 + Math.sin(a) * (major ? 120 : 126)}
-              stroke={major ? color : '#243346'}
+              stroke={major ? color : 'var(--color-line)'}
               strokeWidth="1"
               opacity={major ? 0.8 : 1}
             />
@@ -67,7 +68,7 @@ export function CompassFallback({ state, progress }: { state: SceneState; progre
           cy="150"
           r={r}
           fill="none"
-          stroke="#50C99A"
+          stroke="var(--color-ok)"
           strokeWidth="3"
           strokeLinecap="round"
           strokeDasharray={c}
@@ -83,10 +84,10 @@ export function CompassFallback({ state, progress }: { state: SceneState; progre
         >
           <circle cx="150" cy="150" r="90" fill="none" stroke={color} strokeOpacity="0.35" strokeDasharray="3 7" />
         </motion.g>
-        <circle cx="150" cy="150" r="60" fill="none" stroke="#243346" />
-        <path d="M150 62 L161 150 L150 238 L139 150 Z" fill="#0f2a33" stroke={color} strokeWidth="1" />
+        <circle cx="150" cy="150" r="60" fill="none" stroke="var(--color-line)" />
+        <path d="M150 62 L161 150 L150 238 L139 150 Z" fill="var(--color-card2)" stroke={color} strokeWidth="1" />
         <path d="M150 62 L161 150 L139 150 Z" fill={color} opacity="0.85" />
-        <circle cx="150" cy="150" r="7" fill="#0d1420" stroke={color} />
+        <circle cx="150" cy="150" r="7" fill="var(--color-bg2)" stroke={color} />
         <text x="150" y="34" textAnchor="middle" fill={color} fontFamily="JetBrains Mono Variable, monospace" fontSize="11" letterSpacing="2">
           N
         </text>
@@ -97,6 +98,16 @@ export function CompassFallback({ state, progress }: { state: SceneState; progre
 
 export function SceneHost({ state, progress, variant = 'panel' }: { state: SceneState; progress: number; variant?: 'panel' | 'hero' }) {
   const pref = useStore((s) => s.settings.scene3d);
+  const theme = useStore((s) => s.settings.theme);
+  const tasks = useStore((s) => s.tasks);
+  const now = useMinute();
+  const blips = useMemo(
+    () =>
+      tasks
+        .filter((t) => t.date === now.date && t.kind !== 'LONG_TERM' && t.status !== 'CANCELLED')
+        .map((t) => ({ done: t.status === 'COMPLETED', overdue: isOverdue(t, now) })),
+    [tasks, now],
+  );
   const reduced = useReducedMotion();
   const mobile = useMediaQuery('(max-width: 767px)');
   const [gl] = useState(() => webglAvailable());
@@ -132,7 +143,7 @@ export function SceneHost({ state, progress, variant = 'panel' }: { state: Scene
       {use3d ? (
         <SceneBoundary fallback={fallback}>
           <Suspense fallback={<div className="flex size-full items-center justify-center"><span className="label animate-pulse">Инициализация навигации…</span></div>}>
-            <CommandScene state={state} progress={progress} reduced={reduced} lowPower={lowPower} running={visible && pageVisible} hero={variant === 'hero'} />
+            <CommandScene state={state} progress={progress} reduced={reduced} lowPower={lowPower} running={visible && pageVisible} hero={variant === 'hero'} theme={theme} blips={blips} />
           </Suspense>
         </SceneBoundary>
       ) : (

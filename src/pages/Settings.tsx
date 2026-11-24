@@ -169,8 +169,9 @@ export default function SettingsPage() {
                 value={settings.theme}
                 onChange={(v) => set({ theme: v })}
                 options={[
-                  { value: 'NAVAL', label: 'Dark Naval' },
-                  { value: 'ABYSS', label: 'Abyss (темнее)' },
+                  { value: 'TACTICAL', label: 'Tactical' },
+                  { value: 'NIGHT', label: 'Night Ops' },
+                  { value: 'NAVAL', label: 'Naval' },
                 ]}
               />
             </Field>

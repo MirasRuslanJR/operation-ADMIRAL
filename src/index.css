@@ -2,11 +2,60 @@
 @import 'lenis/dist/lenis.css';
 
 @theme {
+  /* TACTICAL — палитра по умолчанию */
+  --color-bg: #080a07;
+  --color-bg2: #0d110c;
+  --color-card: #121812;
+  --color-card2: #172017;
+  --color-line: #2d3b2a;
+  --color-line2: #1b241a;
+  --color-ink: #e6ecdb;
+  --color-mute: #909b85;
+  --color-dim: #5d6956;
+  --color-cyan: #b8e04a;
+  --color-blue: #7aa0b8;
+  --color-warn: #e8ad45;
+  --color-err: #e0574a;
+  --color-ok: #4fc98c;
+  --color-on-accent: #0f1509;
+
+  --font-sans: 'Manrope Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Oswald Variable', 'Arial Narrow', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', monospace;
+
+  --radius-xs: 1px;
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
+  --radius-panel: 2px;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  --accent-rgb: 184 224 74;
+  --blue-rgb: 122 160 184;
+  --scanline-opacity: 0.28;
+}
+
+[data-theme='NIGHT'] {
+  --color-bg: #040503;
+  --color-bg2: #080b07;
+  --color-card: #0c110c;
+  --color-card2: #111811;
+  --color-line: #233021;
+  --color-line2: #141c13;
+  --color-cyan: #9fd63c;
+  --accent-rgb: 159 214 60;
+}
+
+[data-theme='NAVAL'] {
   --color-bg: #070b12;
   --color-bg2: #0d1420;
   --color-card: #111c2a;
   --color-card2: #142233;
-  --color-line: #243346;
+  --color-line: #2d3b2a;
   --color-line2: #1a2738;
   --color-ink: #edf3fa;
   --color-mute: #8d9bad;
@@ -16,21 +65,10 @@
   --color-warn: #f3b94f;
   --color-err: #ef5d67;
   --color-ok: #50c99a;
-
-  --font-sans: 'Manrope Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', monospace;
-
-  --radius-panel: 10px;
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-[data-theme='ABYSS'] {
-  --color-bg: #03060b;
-  --color-bg2: #080d16;
-  --color-card: #0b1520;
-  --color-card2: #0f1b29;
-  --color-line: #1e2c3d;
-  --color-line2: #142030;
+  --color-on-accent: #04121a;
+  --accent-rgb: 85 214 232;
+  --blue-rgb: 76 131 245;
+  --scanline-opacity: 0;
 }
 
 @layer base {
@@ -50,7 +88,7 @@
     overflow-x: hidden;
   }
   ::selection {
-    background: rgb(85 214 232 / 0.3);
+    background: rgb(var(--accent-rgb) / 0.3);
   }
   button {
     cursor: pointer;
@@ -65,10 +103,15 @@
     font: inherit;
     color: inherit;
   }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
   :focus-visible {
     outline: 2px solid var(--color-cyan);
     outline-offset: 2px;
-    border-radius: 6px;
+    border-radius: 1px;
   }
   input[type='date'],
   input[type='time'],
@@ -80,7 +123,7 @@
     height: 8px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #243346;
+    background: #2d3b2a;
     border-radius: 8px;
   }
   ::-webkit-scrollbar-track {
@@ -106,7 +149,7 @@
     border: 1px solid var(--color-line);
     border-radius: var(--radius-panel);
     background:
-      radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), rgb(85 214 232 / 0.075), transparent 45%),
+      radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), rgb(var(--accent-rgb) / 0.075), transparent 45%),
       linear-gradient(180deg, rgb(255 255 255 / 0.025), rgb(255 255 255 / 0) 40%),
       color-mix(in srgb, var(--color-card) 88%, transparent);
     box-shadow:
@@ -120,7 +163,7 @@
     width: 10px;
     height: 10px;
     pointer-events: none;
-    border-color: rgb(85 214 232 / 0.55);
+    border-color: rgb(var(--accent-rgb) / 0.55);
   }
   .panel-brackets::before {
     top: -1px;
@@ -154,13 +197,13 @@
   }
   .field:focus {
     outline: none;
-    border-color: rgb(85 214 232 / 0.6);
-    box-shadow: 0 0 0 3px rgb(85 214 232 / 0.12);
+    border-color: rgb(var(--accent-rgb) / 0.6);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.12);
   }
   select.field {
     appearance: none;
     padding-right: 32px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238D9BAD' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23909B85' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
   }
@@ -172,14 +215,14 @@
 
 .bg-grid {
   background-image:
-    linear-gradient(rgb(85 214 232 / 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(85 214 232 / 0.035) 1px, transparent 1px);
+    linear-gradient(rgb(var(--accent-rgb) / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.035) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 75%);
 }
 
 .scan-line {
-  background: linear-gradient(180deg, transparent, rgb(85 214 232 / 0.06), transparent);
+  background: linear-gradient(180deg, transparent, rgb(var(--accent-rgb) / 0.06), transparent);
 }
 
 .safe-bottom {
@@ -283,7 +326,7 @@ html.custom-cursor [contenteditable='true'] {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, transparent, rgb(85 214 232 / 0.14), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / 0.14), transparent);
   transform: translateX(-100%);
   transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -300,5 +343,58 @@ html[data-motion='reduced'] .grain,
 html[data-motion='reduced'] .drift-a,
 html[data-motion='reduced'] .drift-b,
 html[data-motion='reduced'] .scroll-cue {
+  animation: none !important;
+}
+
+/* ───────── TACTICAL ───────── */
+.font-display {
+  font-family: var(--font-display);
+}
+
+.scanlines {
+  background:
+    repeating-linear-gradient(0deg, rgb(0 0 0 / 0.55) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.55) 100%);
+  opacity: var(--scanline-opacity);
+}
+
+.hud-corners {
+  background:
+    linear-gradient(var(--color-cyan), var(--color-cyan)) left top / 12px 1px no-repeat,
+    linear-gradient(var(--color-cyan), var(--color-cyan)) left top / 1px 12px no-repeat,
+    linear-gradient(var(--color-cyan), var(--color-cyan)) right top / 12px 1px no-repeat,
+    linear-gradient(var(--color-cyan), var(--color-cyan)) right top / 1px 12px no-repeat,
+    linear-gradient(var(--color-cyan), var(--color-cyan)) left bottom / 12px 1px no-repeat,
+    linear-gradient(var(--color-cyan), var(--color-cyan)) left bottom / 1px 12px no-repeat,
+    linear-gradient(var(--color-cyan), var(--color-cyan)) right bottom / 12px 1px no-repeat,
+    linear-gradient(var(--color-cyan), var(--color-cyan)) right bottom / 1px 12px no-repeat;
+}
+
+.stripes {
+  background-image: repeating-linear-gradient(-45deg, rgb(var(--accent-rgb) / 0.12) 0 6px, transparent 6px 12px);
+}
+
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.caret::after {
+  content: '_';
+  margin-left: 2px;
+  animation: blink 1s steps(1) infinite;
+  color: var(--color-cyan);
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  92% { opacity: 1; }
+  93% { opacity: 0.55; }
+  94% { opacity: 1; }
+  97% { opacity: 0.8; }
+}
+.flicker { animation: flicker 4s linear infinite; }
+
+html[data-motion='reduced'] .flicker,
+html[data-motion='reduced'] .caret::after {
   animation: none !important;
 }

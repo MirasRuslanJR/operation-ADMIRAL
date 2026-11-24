@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
-import { Cursor, Grain, Preloader, RouteCurtain } from './components/fx';
+import { Cursor, Grain, HudBanner, Preloader, RouteCurtain, type HudMessage } from './components/fx';
+import { diffDays, nowParts, fmtDate } from './lib/time';
+import { isOpen } from './lib/stats';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop } from './components/fx/scroll';
 import { NAV } from './components/layout/nav';
 import { Background, MobileNav, PageTransition, Sidebar, TopBar } from './components/layout/Shell';
@@ -144,6 +146,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Строки брифинга для экрана загрузки
+  const settings = useStore((s) => s.settings);
+  const tasks = useStore((s) => s.tasks);
+  const np = nowParts();
+  const dayNo = Math.max(1, diffDays(np.date, settings.operationStart) + 1);
+  const totalDays = Math.max(1, diffDays(settings.operationEnd, settings.operationStart) + 1);
+  const orders = tasks.filter((t) => t.date === np.date && t.kind === 'REQUIRED' && isOpen(t)).length;
+  const briefing = [
+    `ОПЕРАЦИЯ ....... ${settings.projectName}`,
+    `ДАТА ........... ${fmtDate(np.date, 'dd.MM.yyyy')} · ${np.time}`,
+    `ЛОКАЦИЯ ........ ${settings.timezone === 'Asia/Aqtobe' ? 'АКТОБЕ, КАЗАХСТАН' : settings.timezone}`,
+    `ДЕНЬ ОПЕРАЦИИ .. ${String(dayNo).padStart(3, '0')} / ${totalDays}`,
+    `ПРИКАЗЫ ДНЯ .... ${hydrated ? (orders ? `${orders} В РАБОТЕ` : 'НЕТ ОБЯЗАТЕЛЬНЫХ') : 'ЗАГРУЗКА'}`,
+  ];
+
   // Приложение монтируется в момент, когда шторки прелоадера начинают подниматься
   const [lifting, setLifting] = useState(false);
   const showApp = hydrated && (!booting || lifting);
@@ -178,7 +195,8 @@ export default function App() {
           <RouteCurtain phase={phase} index={`${String(navIndex + 1).padStart(2, '0')} / ${String(NAV.length).padStart(2, '0')}`} title={navItem?.label ?? ''} />
         </>
       )}
-      {booting && <Preloader ready={hydrated} onLeave={() => setLifting(true)} onDone={finishBoot} />}
+      {showApp && <ObjectiveWatcher />}
+      {booting && <Preloader ready={hydrated} onLeave={() => setLifting(true)} onDone={finishBoot} briefing={briefing} />}
       <Grain />
       <Cursor />
     </MotionConfig>
@@ -201,4 +219,46 @@ function AppBody({ Page, shown }: { Page: () => JSX.Element; shown: string }) {
       </div>
     </>
   );
+}
+
+/** Показывает баннер OBJECTIVE COMPLETE при выполнении задачи и DAY SECURED при закрытии всех обязательных */
+function ObjectiveWatcher() {
+  const activity = useStore((s) => s.activity);
+  const lastSeen = useRef<string | null>(activity[0]?.id ?? null);
+  const [queue, setQueue] = useState<HudMessage[]>([]);
+  const [current, setCurrent] = useState<HudMessage | null>(null);
+
+  useEffect(() => {
+    const fresh: HudMessage[] = [];
+    for (const a of activity) {
+      if (a.id === lastSeen.current) break;
+      if (a.type === 'TASK_COMPLETED') {
+        const st = useStore.getState();
+        const t = st.tasks.find((x) => x.id === a.entityId);
+        fresh.unshift({ id: a.id, kicker: 'ЗАДАЧА ВЫПОЛНЕНА', title: 'Objective complete', sub: t?.title });
+        if (t && t.kind === 'REQUIRED') {
+          const day = st.tasks.filter((x) => x.date === t.date && x.kind === 'REQUIRED' && x.status !== 'CANCELLED');
+          if (day.length > 0 && day.every((x) => x.status === 'COMPLETED')) {
+            fresh.push({ id: a.id + '-day', kicker: 'ВСЕ ОБЯЗАТЕЛЬНЫЕ ЗАДАЧИ ВЫПОЛНЕНЫ', title: 'Day secured', sub: fmtDate(t.date, 'd MMMM yyyy') });
+          }
+        }
+      }
+    }
+    lastSeen.current = activity[0]?.id ?? null;
+    if (fresh.length) setQueue((q) => [...q, ...fresh].slice(-4));
+  }, [activity]);
+
+  useEffect(() => {
+    if (current || !queue.length) return;
+    setCurrent(queue[0]);
+    setQueue((q) => q.slice(1));
+  }, [queue, current]);
+
+  useEffect(() => {
+    if (!current) return;
+    const t = window.setTimeout(() => setCurrent(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [current]);
+
+  return <HudBanner message={current} />;
 }

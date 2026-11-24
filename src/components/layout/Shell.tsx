@@ -13,8 +13,8 @@ import { fmtDate, fmtDuration, fmtTime, fmtWeekday } from '../../lib/time';
 export function Background() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-bg">
-      <div className="drift-a absolute -top-[30%] right-[-10%] h-[80vh] w-[70vw] rounded-full bg-[radial-gradient(closest-side,rgba(76,131,245,0.13),transparent)] blur-2xl" />
-      <div className="drift-b absolute -bottom-[30%] -left-[15%] h-[70vh] w-[60vw] rounded-full bg-[radial-gradient(closest-side,rgba(85,214,232,0.08),transparent)] blur-2xl" />
+      <div className="drift-a absolute -top-[30%] right-[-10%] h-[80vh] w-[70vw] rounded-full bg-[radial-gradient(closest-side,rgb(var(--blue-rgb)/0.13),transparent)] blur-2xl" />
+      <div className="drift-b absolute -bottom-[30%] -left-[15%] h-[70vh] w-[60vw] rounded-full bg-[radial-gradient(closest-side,rgb(var(--accent-rgb)/0.08),transparent)] blur-2xl" />
       <div className="bg-grid absolute inset-0" />
       <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-cyan/30 to-transparent" />
     </div>
@@ -25,14 +25,14 @@ function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
     <button onClick={() => navigate('command')} className="flex items-center gap-3 text-left" aria-label="На главную">
       <svg viewBox="0 0 40 40" className="size-9 shrink-0">
-        <circle cx="20" cy="20" r="18" fill="none" stroke="#243346" strokeWidth="1.5" />
-        <circle cx="20" cy="20" r="12" fill="none" stroke="#55D6E8" strokeWidth="1" strokeDasharray="2 3" opacity="0.8" />
-        <path d="M20 5 L23.5 20 L20 35 L16.5 20 Z" fill="#55D6E8" />
-        <path d="M20 20 L23.5 20 L20 35 L16.5 20 Z" fill="#4C83F5" />
+        <circle cx="20" cy="20" r="18" fill="none" stroke="var(--color-line)" strokeWidth="1.5" />
+        <circle cx="20" cy="20" r="12" fill="none" stroke="var(--color-cyan)" strokeWidth="1" strokeDasharray="2 3" opacity="0.8" />
+        <path d="M20 5 L23.5 20 L20 35 L16.5 20 Z" fill="var(--color-cyan)" />
+        <path d="M20 20 L23.5 20 L20 35 L16.5 20 Z" fill="var(--color-blue)" />
       </svg>
       {!collapsed && (
         <div className="min-w-0">
-          <div className="text-[13px] leading-4 font-extrabold tracking-[0.18em]">ADMIRAL</div>
+          <div className="font-display text-[17px] leading-4 font-semibold tracking-[0.22em]">ADMIRAL</div>
           <div className="label text-[9px] leading-3 tracking-[0.22em]">COMMAND CENTER</div>
         </div>
       )}
@@ -66,22 +66,22 @@ export function Sidebar() {
               title={item.ru}
               aria-current={isActive ? 'page' : undefined}
               className={cx(
-                'group relative flex h-10 items-center gap-3 rounded-lg px-3 text-left transition-colors',
-                isActive ? 'text-ink' : 'text-mute hover:bg-white/[0.03] hover:text-ink',
+                'group relative flex h-10 items-center gap-3 overflow-hidden px-3 text-left transition-colors',
+                isActive ? 'text-on-accent' : 'text-mute hover:text-ink',
                 i === 9 && 'mt-3',
               )}
             >
+              <span className="absolute inset-y-0 left-0 w-full origin-left scale-x-0 bg-gradient-to-r from-cyan/[0.16] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100" />
               {isActive && (
                 <motion.span
                   layoutId="nav-active"
-                  className="absolute inset-0 rounded-lg border border-cyan/25 bg-gradient-to-r from-cyan/[0.12] to-cyan/[0.02]"
-                  transition={{ type: 'spring', stiffness: 400, damping: 34 }}
+                  className="absolute inset-0 bg-cyan shadow-[0_0_24px_rgb(var(--accent-rgb)/0.35)]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 40 }}
                 />
               )}
-              {isActive && <motion.span layoutId="nav-bar" className="absolute top-2 bottom-2 -left-3 w-[2px] rounded-full bg-cyan" />}
-              <Icon className={cx('relative size-[18px] shrink-0', isActive && 'text-cyan')} strokeWidth={1.75} />
-              <Scramble text={item.label} hover className="relative hidden min-w-0 flex-1 truncate text-[11px] font-bold tracking-[0.12em] xl:block" />
-              <span className="num relative hidden text-[10px] text-dim xl:block">{String(i + 1).padStart(2, '0')}</span>
+              <Icon className="relative size-[18px] shrink-0" strokeWidth={isActive ? 2.25 : 1.75} />
+              <Scramble text={item.label} hover className="font-display relative hidden min-w-0 flex-1 truncate text-[14px] font-medium tracking-[0.1em] xl:block" />
+              <span className={cx('num relative hidden text-[10px] xl:block', isActive ? 'text-on-accent/70' : 'text-dim')}>{String(i + 1).padStart(2, '0')}</span>
             </button>
           );
         })}
@@ -90,7 +90,7 @@ export function Sidebar() {
         <button
           onClick={() => openFocus()}
           className={cx(
-            'flex h-11 w-full items-center justify-center gap-2 rounded-lg border text-[11px] font-bold tracking-[0.14em] transition-colors xl:justify-start xl:px-3',
+            'font-display flex h-11 w-full items-center justify-center gap-2 border text-[13px] font-medium tracking-[0.14em] transition-colors xl:justify-start xl:px-3',
             active ? 'border-cyan/50 bg-cyan/10 text-cyan' : 'border-line text-mute hover:border-cyan/40 hover:text-ink',
           )}
           title="Focus Mode"
@@ -125,7 +125,7 @@ export function MobileNav() {
               <button key={item.route} onClick={() => go(item.route)} className={cx('relative flex flex-col items-center justify-center gap-1', isActive ? 'text-cyan' : 'text-mute')}>
                 {isActive && <motion.span layoutId="mnav" className="absolute top-0 h-[2px] w-10 rounded-full bg-cyan" />}
                 <Icon className="size-5" strokeWidth={1.75} />
-                <span className="text-[10px] font-semibold">{item.route === 'command' ? 'Центр' : item.ru}</span>
+                <span className="font-display text-[11px] tracking-[0.06em] uppercase">{item.route === 'command' ? 'Центр' : item.ru}</span>
               </button>
             );
           })}
@@ -138,7 +138,7 @@ export function MobileNav() {
       <AnimatePresence>
         {more && (
           <div className="fixed inset-0 z-[55] md:hidden">
-            <motion.div className="absolute inset-0 bg-[#02050a]/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMore(false)} />
+            <motion.div className="absolute inset-0 bg-[#020302]/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMore(false)} />
             <motion.div
               className="safe-bottom absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-line bg-bg2 p-4 pb-6"
               initial={{ y: '100%' }}
@@ -205,7 +205,7 @@ export function TopBar() {
           <Brand collapsed />
         </div>
         <div className="flex min-w-0 flex-col">
-          <span className="truncate text-[11px] font-extrabold tracking-[0.2em] text-ink sm:text-xs">{projectName}</span>
+          <span className="font-display truncate text-[13px] font-medium tracking-[0.2em] text-ink sm:text-[15px]">{projectName}</span>
           <span className="num truncate text-[11px] text-mute">
             {fmtWeekday(now.date)}, {fmtDate(now.date, 'd MMMM yyyy')}
           </span>
@@ -240,9 +240,9 @@ export function TopBar() {
           <button onClick={() => setSearchOpen(true)} className="flex size-9 items-center justify-center rounded-lg border border-line2 text-mute hover:border-line hover:text-ink" aria-label="Поиск" title="Поиск (Ctrl+K)">
             <Search className="size-4" />
           </button>
-          <button onClick={() => openEditor()} className="flex h-9 items-center gap-2 rounded-lg border border-cyan bg-cyan px-3 text-[#04121a] hover:bg-[#6fe0ef]" title="Добавить задачу (N)">
+          <button onClick={() => openEditor()} className="flex h-9 items-center gap-2 rounded-lg border border-cyan bg-cyan px-3 text-on-accent hover:brightness-110" title="Добавить задачу (N)">
             <Plus className="size-4" strokeWidth={2.5} />
-            <span className="hidden text-xs font-bold tracking-[0.08em] sm:block">ЗАДАЧА</span>
+            <span className="font-display hidden text-[13px] font-medium tracking-[0.1em] sm:block">ЗАДАЧА</span>
           </button>
         </div>
       </div>

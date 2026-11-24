@@ -7,7 +7,7 @@ import { navigate, useMinute, useNow } from '../hooks';
 import { AnimatedNumber, Button, EASE, EmptyState, NoData, Panel, PanelHeader, ProgressBar, ProgressRing, Tag, cx } from '../components/ui';
 import { TaskRow } from '../components/tasks/TaskRow';
 import { SceneHost } from '../three/SceneHost';
-import { Marquee, Scramble, SectionHead, SplitText } from '../components/fx';
+import { Marquee, Scramble, SectionHead, SplitText, Typewriter } from '../components/fx';
 import { useReducedMotion } from '../hooks';
 import type { SceneState } from '../three/CommandScene';
 import { computeGoalProgress, currentPhase, dayStats, daysLeft, isOpen, isOverdue, rangeStats, sortTasks, upcomingEvents } from '../lib/stats';
@@ -113,6 +113,8 @@ export default function CommandCenter() {
         total={st.requiredTotal}
         stateLabel={sl}
         elapsedPct={elapsedDays / totalDays}
+        dayNo={elapsedDays + 1}
+        location={settings.timezone === 'Asia/Aqtobe' ? 'Актобе, Казахстан' : settings.timezone}
       />
       <div className="-mx-4 sm:-mx-6 lg:-mx-8">
         <Marquee items={['Discipline', 'Execution', 'Progress', 'No excuses', 'Clear objectives', 'Measurable progress']} />
@@ -329,6 +331,8 @@ interface HeroProps {
   total: number;
   stateLabel: { code: string; text: string; color: string };
   elapsedPct: number;
+  dayNo: number;
+  location: string;
 }
 
 function Hero(p: HeroProps) {
@@ -358,7 +362,7 @@ function Hero(p: HeroProps) {
       <motion.div className="absolute inset-0" style={{ y: sceneY, scale: sceneScale }} data-cursor="drag">
         <SceneHost state={p.sceneState} progress={p.dayPct} variant="hero" />
       </motion.div>
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,var(--color-bg)_0%,rgb(7_11_18/0.75)_28%,transparent_60%)] max-lg:bg-[linear-gradient(180deg,transparent_0%,rgb(7_11_18/0.55)_45%,rgb(7_11_18/0.9)_100%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,var(--color-bg)_0%,rgb(8_10_7/0.78)_28%,transparent_60%)] max-lg:bg-[linear-gradient(180deg,transparent_0%,rgb(8_10_7/0.55)_45%,rgb(8_10_7/0.9)_100%)]" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-bg to-transparent" />
 
       <motion.div style={{ y: textY, opacity: textOpacity }} className="pointer-events-none relative z-10 flex h-full flex-col justify-between px-5 pt-6 pb-6 sm:px-10 sm:pt-10 sm:pb-8 lg:px-14">
@@ -373,7 +377,7 @@ function Hero(p: HeroProps) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EASE, delay: 0.6 }}
             className="pointer-events-auto flex items-center gap-2.5 rounded-full border px-3 py-1.5 backdrop-blur"
-            style={{ borderColor: `color-mix(in srgb, ${p.stateLabel.color} 40%, transparent)`, background: 'rgb(7 11 18 / 0.5)' }}
+            style={{ borderColor: `color-mix(in srgb, ${p.stateLabel.color} 40%, transparent)`, background: 'rgb(8 10 7 / 0.6)' }}
           >
             <span className="relative flex size-2">
               <span className="absolute inline-flex size-full animate-ping rounded-full opacity-50" style={{ background: p.stateLabel.color }} />
@@ -386,10 +390,11 @@ function Hero(p: HeroProps) {
         </div>
 
         <div className="max-w-[920px]">
-          <motion.div className="label mb-4 text-mute" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 0.8 }}>
-            <span className="num">{fmtWeekday(p.today)}, {fmtDate(p.today, 'd MMMM yyyy')}</span>
-          </motion.div>
-          <h1 className="text-[clamp(50px,10.5vw,170px)] leading-[0.84] font-extrabold tracking-[-0.015em] uppercase" aria-label={p.projectName}>
+          <div className="mb-5 flex flex-col gap-1 font-mono text-[12px] tracking-[0.18em] uppercase sm:text-[13px]">
+            <Typewriter text={`ДЕНЬ ${String(p.dayNo).padStart(3, '0')} — ${fmtWeekday(p.today)}, ${fmtDate(p.today, 'd MMMM yyyy')}`} delay={0.4} speed={24} className="text-cyan" />
+            <Typewriter text={p.location} delay={1.4} speed={28} className="text-ink/80" caret />
+          </div>
+          <h1 className="text-[clamp(56px,11.5vw,190px)] leading-[0.86] font-semibold tracking-[0.01em] uppercase" aria-label={p.projectName}>
             {words.map((w, i) => (
               <SplitText key={i} text={w} className={cx('block', i === words.length - 1 && /\d/.test(w) && 'text-outline')} delay={0.25 + i * 0.12} stagger={0.035} duration={1.1} />
             ))}
@@ -417,7 +422,7 @@ function Hero(p: HeroProps) {
                 className={cx('group pointer-events-auto min-w-0 text-left', !x.onClick && 'cursor-default')}
               >
                 <div className="label text-[10px]">{x.label}</div>
-                <div className="mt-1 text-[32px] leading-none font-light tracking-tight sm:text-[44px]">{x.value}</div>
+                <div className="font-display mt-1 text-[36px] leading-none font-normal tracking-[0.02em] sm:text-[52px]">{x.value}</div>
                 <div className="mt-1.5 truncate text-xs text-mute transition-colors group-hover:text-ink">{x.sub}</div>
               </motion.button>
             ))}

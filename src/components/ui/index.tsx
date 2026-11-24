@@ -44,13 +44,14 @@ export function Panel({
 
 export function PanelHeader({ code, title, right, className }: { code?: string; title: ReactNode; right?: ReactNode; className?: string }) {
   return (
-    <header className={cx('flex items-center justify-between gap-4 px-4 pt-4 pb-3 sm:px-5', className)}>
+    <header className={cx('relative flex items-center justify-between gap-4 px-4 pt-4 pb-3 sm:px-5', className)}>
+      <span className="absolute top-4 left-0 h-5 w-[3px] bg-cyan" />
       <div className="flex min-w-0 items-center gap-3">
-        {code && <Scramble text={code} className="label text-cyan/80" />}
+        {code && <Scramble text={`[${code}]`} className="label text-cyan" />}
         {typeof title === 'string' ? (
-          <SplitText text={title} as="h2" by="word" inView stagger={0.05} className="truncate text-[13px] font-bold tracking-[0.12em] text-ink uppercase" />
+          <SplitText text={title} as="h2" by="word" inView stagger={0.05} className="truncate text-[16px] font-medium tracking-[0.1em] text-ink uppercase" />
         ) : (
-          <h2 className="truncate text-[13px] font-bold tracking-[0.12em] text-ink uppercase">{title}</h2>
+          <h2 className="truncate text-[16px] font-medium tracking-[0.1em] text-ink uppercase">{title}</h2>
         )}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
@@ -61,7 +62,7 @@ export function PanelHeader({ code, title, right, className }: { code?: string; 
 // ───────── Button ─────────
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
 const BTN: Record<BtnVariant, string> = {
-  primary: 'bg-cyan text-[#04121a] hover:bg-[#6fe0ef] border border-cyan font-semibold',
+  primary: 'bg-cyan text-on-accent hover:brightness-110 border border-cyan shadow-[0_0_18px_rgb(var(--accent-rgb)/0.25)]',
   secondary: 'border border-line bg-bg2/80 text-ink hover:border-cyan/50 hover:bg-card2',
   ghost: 'border border-transparent text-mute hover:text-ink hover:bg-white/[0.04]',
   danger: 'border border-err/50 bg-err/10 text-err hover:bg-err/20',
@@ -79,7 +80,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   { variant = 'secondary', size = 'md', icon, loading, className, children, disabled, ...rest },
   ref,
 ) {
-  const sizes = { sm: 'h-8 px-3 text-xs gap-1.5', md: 'h-10 px-4 text-sm gap-2', lg: 'h-12 px-6 text-sm gap-2' };
+  const sizes = { sm: 'h-8 px-3 text-[12px] gap-1.5', md: 'h-10 px-4 text-[13px] gap-2', lg: 'h-12 px-6 text-[15px] gap-2' };
   const mag = useMagnetic<HTMLButtonElement>(variant === 'primary' ? 0.3 : 0.15, variant === 'primary' ? 8 : 4);
   useImperativeHandle(ref, () => mag.current as HTMLButtonElement);
   return (
@@ -87,7 +88,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={mag}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-lg whitespace-nowrap select-none disabled:opacity-50',
+        'font-display inline-flex shrink-0 items-center justify-center rounded-lg font-medium tracking-[0.08em] whitespace-nowrap uppercase select-none disabled:opacity-50',
         variant === 'primary' || variant === 'success' || variant === 'danger' ? 'btn-fill' : 'btn-line',
         sizes[size],
         BTN[variant],
@@ -423,7 +424,7 @@ export function Modal({
       {open && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6" data-lenis-prevent>
           <motion.div
-            className="absolute inset-0 bg-[#02050a]/75 backdrop-blur-sm"
+            className="absolute inset-0 bg-[#020302]/75 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -441,7 +442,7 @@ export function Modal({
             <header className="flex items-center justify-between gap-4 border-b border-line2 px-5 py-4">
               <div className="flex min-w-0 flex-col">
                 {code && <span className="label text-cyan/80">{code}</span>}
-                <h2 className="truncate text-base font-bold tracking-wide">{title}</h2>
+                <h2 className="truncate text-[20px] font-medium tracking-[0.06em] uppercase">{title}</h2>
               </div>
               <IconButton label="Закрыть" onClick={onClose}>
                 <X className="size-4" />
@@ -472,7 +473,7 @@ export function Drawer({ open, onClose, children, width = 'sm:max-w-lg' }: { ope
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-[60] flex justify-end" data-lenis-prevent>
-          <motion.div className="absolute inset-0 bg-[#02050a]/60 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+          <motion.div className="absolute inset-0 bg-[#020302]/60 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.aside
             className={cx('relative flex h-full w-full flex-col border-l border-line bg-bg2 shadow-2xl', width)}
             initial={{ x: '100%', clipPath: 'inset(0 0 0 30%)' }}
@@ -499,15 +500,15 @@ export function CheckCircle({ checked, onToggle, color = 'var(--color-ok)', size
         e.stopPropagation();
         onToggle();
       }}
-      className="group relative flex shrink-0 items-center justify-center rounded-full p-2 -m-2"
+      className="group relative flex shrink-0 items-center justify-center p-2 -m-2"
     >
       <motion.span
-        className="relative flex items-center justify-center rounded-full border transition-colors"
+        className="relative flex items-center justify-center rounded-[2px] border transition-colors"
         style={{ width: size, height: size, borderColor: checked ? color : 'var(--color-line)' }}
         whileTap={{ scale: 0.85 }}
         transition={{ duration: 0.2 }}
       >
-        <motion.span className="absolute inset-0 rounded-full" style={{ background: color }} initial={false} animate={{ opacity: checked ? 0.2 : 0 }} transition={{ duration: 0.2 }} />
+        <motion.span className="absolute inset-0 rounded-[1px]" style={{ background: color }} initial={false} animate={{ opacity: checked ? 0.2 : 0 }} transition={{ duration: 0.2 }} />
         <svg viewBox="0 0 24 24" className="relative size-[70%]" fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
           <motion.path
             d="M5 12.5l4.5 4.5L19 7.5"
@@ -521,7 +522,7 @@ export function CheckCircle({ checked, onToggle, color = 'var(--color-ok)', size
           {checked && (
             <motion.span
               key="pulse"
-              className="absolute inset-0 rounded-full"
+              className="absolute inset-0 rounded-[2px]"
               style={{ border: `1px solid ${color}` }}
               initial={{ scale: 1, opacity: 0.8 }}
               animate={{ scale: 2.2, opacity: 0 }}
@@ -531,7 +532,7 @@ export function CheckCircle({ checked, onToggle, color = 'var(--color-ok)', size
           )}
         </AnimatePresence>
       </motion.span>
-      {!checked && <span className="absolute inset-2 rounded-full bg-white/0 transition-colors group-hover:bg-white/[0.04]" />}
+      {!checked && <span className="absolute inset-2 bg-white/0 transition-colors group-hover:bg-white/[0.04]" />}
     </button>
   );
 }
@@ -545,7 +546,7 @@ export function PageHeader({ code, title, subtitle, right }: { code: string; tit
             <motion.span className="h-px w-8 bg-cyan/60" style={{ transformOrigin: 'left' }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.8, ease: EASE, delay: 0.1 }} />
             <Scramble text={code} delay={0.1} />
           </div>
-          <SplitText text={title} as="h1" delay={0.15} stagger={0.03} className="text-[clamp(34px,6vw,88px)] leading-[0.95] font-extrabold tracking-[0.01em] uppercase" />
+          <SplitText text={title} as="h1" delay={0.15} stagger={0.03} className="text-[clamp(40px,7vw,104px)] leading-[0.92] font-semibold tracking-[0.02em] uppercase" />
           {subtitle && (
             <motion.div className="mt-3 max-w-2xl text-sm text-mute" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE, delay: 0.45 }}>
               {subtitle}

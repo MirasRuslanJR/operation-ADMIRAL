@@ -43,7 +43,7 @@ export const PRIORITIES: TaskPriority[] = ['CRITICAL', 'HIGH', 'NORMAL', 'LOW'];
 export const PRIORITY_META: Record<TaskPriority, { label: string; ru: string; color: string; weight: number }> = {
   CRITICAL: { label: 'CRITICAL', ru: 'Критический', color: '#EF5D67', weight: 0 },
   HIGH: { label: 'HIGH', ru: 'Высокий', color: '#F3B94F', weight: 1 },
-  NORMAL: { label: 'NORMAL', ru: 'Обычный', color: '#55D6E8', weight: 2 },
+  NORMAL: { label: 'NORMAL', ru: 'Обычный', color: 'var(--color-cyan)', weight: 2 },
   LOW: { label: 'LOW', ru: 'Низкий', color: '#8D9BAD', weight: 3 },
 };
 
@@ -51,7 +51,7 @@ export const STATUSES: TaskStatus[] = ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'
 
 export const STATUS_META: Record<TaskStatus, { label: string; ru: string; color: string }> = {
   NOT_STARTED: { label: 'NOT STARTED', ru: 'Не начата', color: '#8D9BAD' },
-  IN_PROGRESS: { label: 'IN PROGRESS', ru: 'В работе', color: '#55D6E8' },
+  IN_PROGRESS: { label: 'IN PROGRESS', ru: 'В работе', color: 'var(--color-cyan)' },
   COMPLETED: { label: 'COMPLETED', ru: 'Выполнена', color: '#50C99A' },
   POSTPONED: { label: 'POSTPONED', ru: 'Перенесена', color: '#F3B94F' },
   CANCELLED: { label: 'CANCELLED', ru: 'Отменена', color: '#5B6878' },
@@ -77,8 +77,8 @@ export const EVENT_META: Record<CalendarEventType, { label: string; ru: string; 
   CONTROL: { label: 'КОНТРОЛЬНАЯ', ru: 'Контрольная', color: '#F3B94F' },
   EXAM: { label: 'ЭКЗАМЕН', ru: 'Экзамен', color: '#EF5D67' },
   DEADLINE: { label: 'ДЕДЛАЙН', ru: 'Дедлайн', color: '#EF5D67' },
-  HACKATHON: { label: 'ХАКАТОН', ru: 'Хакатон', color: '#55D6E8' },
-  CHECKPOINT: { label: 'КОНТР. ТОЧКА', ru: 'Контрольная точка', color: '#4C83F5' },
+  HACKATHON: { label: 'ХАКАТОН', ru: 'Хакатон', color: 'var(--color-cyan)' },
+  CHECKPOINT: { label: 'КОНТР. ТОЧКА', ru: 'Контрольная точка', color: 'var(--color-blue)' },
   EVENT: { label: 'СОБЫТИЕ', ru: 'Событие', color: '#8D9BAD' },
 };
 
@@ -90,7 +90,7 @@ export const GOAL_LEVEL_META: Record<GoalLevel, { label: string; ru: string }> =
 };
 
 export const GOAL_STATUS_META: Record<GoalStatus, { label: string; ru: string; color: string }> = {
-  ACTIVE: { label: 'ACTIVE', ru: 'Активна', color: '#55D6E8' },
+  ACTIVE: { label: 'ACTIVE', ru: 'Активна', color: 'var(--color-cyan)' },
   COMPLETED: { label: 'COMPLETED', ru: 'Достигнута', color: '#50C99A' },
   PAUSED: { label: 'PAUSED', ru: 'Приостановлена', color: '#F3B94F' },
   DROPPED: { label: 'DROPPED', ru: 'Снята', color: '#5B6878' },
@@ -101,7 +101,7 @@ export const PROJECT_STATUSES: ProjectStatus[] = ['IDEA', 'PLANNING', 'IN_DEVELO
 export const PROJECT_STATUS_META: Record<ProjectStatus, { label: string; ru: string; color: string }> = {
   IDEA: { label: 'IDEA', ru: 'Идея', color: '#8D9BAD' },
   PLANNING: { label: 'PLANNING', ru: 'Планирование', color: '#9AB6FF' },
-  IN_DEVELOPMENT: { label: 'IN DEVELOPMENT', ru: 'Разработка', color: '#55D6E8' },
+  IN_DEVELOPMENT: { label: 'IN DEVELOPMENT', ru: 'Разработка', color: 'var(--color-cyan)' },
   TESTING: { label: 'TESTING', ru: 'Тестирование', color: '#F3B94F' },
   COMPLETED: { label: 'COMPLETED', ru: 'Завершён', color: '#50C99A' },
   ARCHIVED: { label: 'ARCHIVED', ru: 'Архив', color: '#5B6878' },

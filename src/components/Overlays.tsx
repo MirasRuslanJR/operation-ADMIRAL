@@ -274,7 +274,7 @@ export function SearchPalette() {
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-[80] flex items-start justify-center px-4 pt-[12vh]" data-lenis-prevent>
-          <motion.div className="absolute inset-0 bg-[#02050a]/75 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
+          <motion.div className="absolute inset-0 bg-[#020302]/75 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
           <motion.div
             className="panel relative w-full max-w-xl overflow-hidden bg-card"
             initial={{ opacity: 0, y: -12, scale: 0.98 }}

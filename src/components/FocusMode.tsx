@@ -44,7 +44,7 @@ export function FocusMode() {
           transition={{ duration: 0.9, ease: [0.76, 0, 0.24, 1] }}
         >
           <div aria-hidden className="pointer-events-none fixed inset-0">
-            <div className="absolute inset-0 bg-[radial-gradient(800px_500px_at_50%_40%,rgba(85,214,232,0.07),transparent_70%)]" />
+            <div className="absolute inset-0 bg-[radial-gradient(800px_500px_at_50%_40%,rgb(var(--accent-rgb)/0.07),transparent_70%)]" />
             <div className="bg-grid absolute inset-0 opacity-60" />
           </div>
           <div className="relative mx-auto flex min-h-full max-w-3xl flex-col px-4 py-6 sm:px-6">

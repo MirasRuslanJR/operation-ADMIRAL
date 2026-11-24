@@ -149,8 +149,8 @@ export function SectionHead({ index, title, kicker, right }: { index: string; ti
       <div className="flex items-end justify-between gap-4">
         <div className="flex min-w-0 items-end gap-4 sm:gap-6">
           <motion.span
-            className="num text-[44px] leading-[0.8] font-light text-transparent sm:text-[72px]"
-            style={{ WebkitTextStroke: '1px rgb(85 214 232 / 0.55)' }}
+            className="font-display text-[52px] leading-[0.8] font-light text-transparent sm:text-[88px]"
+            style={{ WebkitTextStroke: '1px rgb(var(--accent-rgb) / 0.55)' }}
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -159,8 +159,8 @@ export function SectionHead({ index, title, kicker, right }: { index: string; ti
             {index}
           </motion.span>
           <div className="min-w-0 pb-1">
-            {kicker && <Scramble text={kicker} className="label block text-cyan/80" />}
-            <SplitText text={title} as="h2" inView className="text-[22px] leading-7 font-extrabold tracking-[0.06em] uppercase sm:text-[30px] sm:leading-9" />
+            {kicker && <Scramble text={`▸ ${kicker}`} className="label block text-cyan" />}
+            <SplitText text={title} as="h2" inView className="text-[28px] leading-8 font-semibold tracking-[0.06em] uppercase sm:text-[40px] sm:leading-[44px]" />
           </div>
         </div>
         {right && <div className="shrink-0 pb-1">{right}</div>}
@@ -177,17 +177,17 @@ export function Marquee({ items, speed = 40 }: { items: string[]; speed?: number
     <div className="flex shrink-0 items-center">
       {items.map((t, i) => (
         <span key={i} className="flex items-center">
-          <span className="px-6 text-[28px] font-extrabold tracking-[0.08em] whitespace-nowrap text-ink/90 uppercase sm:px-10 sm:text-[44px]">{t}</span>
+          <span className="font-display px-6 text-[32px] font-semibold tracking-[0.12em] whitespace-nowrap text-ink/90 uppercase sm:px-10 sm:text-[52px]">{t}</span>
           <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-cyan sm:size-7" aria-hidden>
-            <path d="M12 2 L14 12 L12 22 L10 12 Z" fill="currentColor" />
-            <path d="M2 12 L12 10 L22 12 L12 14 Z" fill="currentColor" opacity="0.4" />
+            <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M12 1 V8 M12 16 V23 M1 12 H8 M16 12 H23" stroke="currentColor" strokeWidth="1.5" />
           </svg>
         </span>
       ))}
     </div>
   );
   return (
-    <div className="relative overflow-hidden border-y border-line2 bg-bg2/40 py-5 sm:py-7" aria-hidden>
+    <div className="stripes relative overflow-hidden border-y border-line py-5 sm:py-7" aria-hidden>
       <div className="flex w-max" style={reduced ? undefined : { animation: `marquee ${speed}s linear infinite` }}>
         {row}
         {row}
@@ -198,29 +198,31 @@ export function Marquee({ items, speed = 40 }: { items: string[]; speed?: number
   );
 }
 
-// ───────── Grain + vignette ─────────
+// ───────── Grain + scanlines + vignette ─────────
 export function Grain() {
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-[95] mix-blend-overlay">
-      <div className="grain absolute -inset-[50%] opacity-[0.07]" />
-    </div>
+    <>
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-[94] scanlines" />
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-[95] mix-blend-overlay">
+        <div className="grain absolute -inset-[50%] opacity-[0.08]" />
+      </div>
+    </>
   );
 }
 
-// ───────── Custom cursor + spotlight на панелях ─────────
+// ───────── Прицел вместо курсора + подсветка панелей ─────────
 export function Cursor() {
   const fine = useMediaQuery('(pointer: fine)');
   const reduced = useReducedMotion();
   const x = useMotionValue(-100);
   const y = useMotionValue(-100);
-  const rx = useSpring(x, { stiffness: 420, damping: 38, mass: 0.6 });
-  const ry = useSpring(y, { stiffness: 420, damping: 38, mass: 0.6 });
+  const rx = useSpring(x, { stiffness: 520, damping: 40, mass: 0.5 });
+  const ry = useSpring(y, { stiffness: 520, damping: 40, mass: 0.5 });
   const [mode, setMode] = useState<'default' | 'hover' | 'text' | 'hidden'>('hidden');
   const [label, setLabel] = useState('');
   const [down, setDown] = useState(false);
 
   useEffect(() => {
-    // Подсветка панелей под курсором работает и без кастомного курсора
     const spot = (e: PointerEvent) => {
       const panel = (e.target as Element | null)?.closest?.('.panel') as HTMLElement | null;
       if (panel) {
@@ -248,7 +250,7 @@ export function Cursor() {
       const lab = t.closest('[data-cursor]') as HTMLElement | null;
       const interactive = t.closest('a, button, [role=button], [role=checkbox], [role=switch], [role=tab], select, label, summary, [draggable=true]');
       setLabel(lab?.dataset.cursor ?? '');
-      setMode(lab || interactive ? 'hover' : 'default');
+      setMode(interactive ? 'hover' : lab ? 'default' : 'default');
     };
     const leave = () => setMode('hidden');
     const dn = () => setDown(true);
@@ -267,44 +269,50 @@ export function Cursor() {
   }, [fine, x, y]);
 
   if (!fine) return null;
-  const size = mode === 'hover' ? (label ? 72 : 44) : mode === 'text' ? 6 : 28;
+  const hover = mode === 'hover';
+  const gap = hover ? 9 : down ? 3 : 5;
+  const len = hover ? 5 : 7;
+  const hidden = mode === 'hidden' || mode === 'text';
+  const ease = { duration: 0.25, ease: EXPO };
+  const c = 'var(--color-cyan)';
   return (
-    <>
-      <motion.div
-        aria-hidden
-        className="pointer-events-none fixed top-0 left-0 z-[200] flex items-center justify-center rounded-full border mix-blend-difference"
-        style={{ x: reduced ? x : rx, y: reduced ? y : ry, translateX: '-50%', translateY: '-50%', borderColor: 'rgba(255,255,255,0.9)' }}
-        animate={{
-          width: size,
-          height: size,
-          opacity: mode === 'hidden' || mode === 'text' ? 0 : 1,
-          backgroundColor: mode === 'hover' ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0)',
-          scale: down ? 0.82 : 1,
-        }}
-        transition={{ duration: 0.35, ease: EXPO }}
-      >
-        <AnimatePresence>
-          {label && mode === 'hover' && (
-            <motion.span
-              key={label}
-              initial={{ opacity: 0, scale: 0.6 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="font-mono text-[10px] font-bold tracking-[0.14em] text-black uppercase"
-            >
-              {label}
-            </motion.span>
-          )}
-        </AnimatePresence>
+    <motion.div
+      aria-hidden
+      className="pointer-events-none fixed top-0 left-0 z-[200]"
+      style={{ x: reduced ? x : rx, y: reduced ? y : ry }}
+      animate={{ opacity: hidden ? 0 : 1 }}
+      transition={{ duration: 0.15 }}
+    >
+      <motion.div className="relative" animate={{ rotate: hover ? 45 : 0, scale: down ? 0.85 : 1 }} transition={ease}>
+        {/* перекрестие */}
+        <motion.span className="absolute h-px" style={{ background: c, top: 0, right: 0 }} animate={{ width: len, x: -gap }} transition={ease} />
+        <motion.span className="absolute h-px" style={{ background: c, top: 0, left: 0 }} animate={{ width: len, x: gap }} transition={ease} />
+        <motion.span className="absolute w-px" style={{ background: c, left: 0, bottom: 0 }} animate={{ height: len, y: -gap }} transition={ease} />
+        <motion.span className="absolute w-px" style={{ background: c, left: 0, top: 0 }} animate={{ height: len, y: gap }} transition={ease} />
+        <span className="absolute -top-px -left-px size-[3px]" style={{ background: c }} />
+        {/* скобки цели при наведении */}
+        <motion.span
+          className="absolute -top-[15px] -left-[15px] size-[31px]"
+          style={{ border: `1px solid ${c}`, clipPath: 'polygon(0 0,35% 0,35% 1px,1px 1px,1px 35%,0 35%,0 65%,1px 65%,1px calc(100% - 1px),35% calc(100% - 1px),35% 100%,65% 100%,65% calc(100% - 1px),calc(100% - 1px) calc(100% - 1px),calc(100% - 1px) 65%,100% 65%,100% 35%,calc(100% - 1px) 35%,calc(100% - 1px) 1px,65% 1px,65% 0)' }}
+          animate={{ opacity: hover ? 1 : 0, scale: hover ? 1 : 1.6 }}
+          transition={ease}
+        />
       </motion.div>
-      <motion.div
-        aria-hidden
-        className="pointer-events-none fixed top-0 left-0 z-[201] size-1.5 rounded-full bg-cyan"
-        style={{ x, y, translateX: '-50%', translateY: '-50%' }}
-        animate={{ opacity: mode === 'hidden' || mode === 'hover' ? 0 : 1 }}
-        transition={{ duration: 0.15 }}
-      />
-    </>
+      <AnimatePresence>
+        {label && (
+          <motion.span
+            key={label}
+            initial={{ opacity: 0, x: 6 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0 }}
+            className="absolute top-3 left-4 font-mono text-[10px] tracking-[0.16em] whitespace-nowrap uppercase"
+            style={{ color: c }}
+          >
+            {label}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 }
 
@@ -335,19 +343,117 @@ export function useMagnetic<T extends HTMLElement>(strength = 0.25, max = 8) {
   return ref;
 }
 
-// ───────── Preloader ─────────
-const BOOT_LINES = ['INITIALIZING NAVIGATION GRID', 'SYNCING OPERATION DATA', 'CALIBRATING COMPASS', 'LOADING DAILY ORDERS', 'SYSTEM READY'];
+// ───────── Typewriter ─────────
+export function Typewriter({ text, delay = 0, speed = 28, className, caret }: { text: string; delay?: number; speed?: number; className?: string; caret?: boolean }) {
+  const reduced = useReducedMotion();
+  const [n, setN] = useState(reduced ? text.length : 0);
+  useEffect(() => {
+    if (reduced) {
+      setN(text.length);
+      return;
+    }
+    setN(0);
+    let i = 0;
+    let iv = 0;
+    const t = window.setTimeout(() => {
+      iv = window.setInterval(() => {
+        i++;
+        setN(i);
+        if (i >= text.length) window.clearInterval(iv);
+      }, speed);
+    }, delay * 1000);
+    return () => {
+      window.clearTimeout(t);
+      window.clearInterval(iv);
+    };
+  }, [text, delay, speed, reduced]);
+  return (
+    <span className={cx(className, caret && n < text.length && 'caret')} aria-label={text}>
+      <span aria-hidden>{text.slice(0, n)}</span>
+    </span>
+  );
+}
 
-export function Preloader({ ready, onDone, onLeave }: { ready: boolean; onDone: () => void; onLeave?: () => void }) {
+function cx(...c: unknown[]) {
+  return c.filter((x): x is string => typeof x === 'string' && x.length > 0).join(' ');
+}
+
+// ───────── Спутниковая карта (процедурная) ─────────
+function rand(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+export function SatMap({ className }: { className?: string }) {
+  const contours = useMemo(() => {
+    const r = rand(29);
+    const out: string[] = [];
+    const centers = [
+      [140, 160],
+      [330, 250],
+      [250, 90],
+    ];
+    for (const [cx0, cy0] of centers) {
+      for (let k = 1; k <= 7; k++) {
+        const base = k * 17 + r() * 6;
+        const pts: string[] = [];
+        const ph = r() * 6;
+        for (let a = 0; a <= 64; a++) {
+          const t = (a / 64) * Math.PI * 2;
+          const rr = base * (1 + 0.18 * Math.sin(t * 3 + ph) + 0.08 * Math.sin(t * 7 + ph * 2));
+          pts.push(`${(cx0 + Math.cos(t) * rr * 1.25).toFixed(1)},${(cy0 + Math.sin(t) * rr).toFixed(1)}`);
+        }
+        out.push(pts.join(' '));
+      }
+    }
+    return out;
+  }, []);
+  return (
+    <svg viewBox="0 0 480 320" className={className} aria-hidden>
+      <rect width="480" height="320" fill="rgb(var(--accent-rgb) / 0.03)" />
+      {contours.map((p, i) => (
+        <polyline key={i} points={p} fill="none" stroke="rgb(var(--accent-rgb) / 0.22)" strokeWidth="0.8" />
+      ))}
+      <path d="M0 210 C 80 190, 140 240, 220 215 S 360 170, 480 190" fill="none" stroke="rgb(var(--blue-rgb) / 0.55)" strokeWidth="2" />
+      <path d="M60 0 L 120 320 M 300 0 L 260 320 M 0 120 L 480 140" stroke="rgb(255 255 255 / 0.08)" strokeWidth="1" />
+      {Array.from({ length: 13 }).map((_, i) => (
+        <line key={'v' + i} x1={i * 40} y1="0" x2={i * 40} y2="320" stroke="rgb(var(--accent-rgb) / 0.08)" />
+      ))}
+      {Array.from({ length: 9 }).map((_, i) => (
+        <line key={'h' + i} x1="0" y1={i * 40} x2="480" y2={i * 40} stroke="rgb(var(--accent-rgb) / 0.08)" />
+      ))}
+      <g>
+        <circle cx="262" cy="168" r="26" fill="none" stroke="var(--color-cyan)" strokeWidth="1" />
+        <circle cx="262" cy="168" r="3" fill="var(--color-cyan)" />
+        <path d="M262 130 V150 M262 186 V206 M224 168 H244 M280 168 H300" stroke="var(--color-cyan)" strokeWidth="1" />
+        <circle cx="262" cy="168" r="44" fill="none" stroke="var(--color-cyan)" strokeWidth="0.6" strokeDasharray="3 5" opacity="0.6" />
+      </g>
+      <text x="300" y="160" fill="var(--color-cyan)" fontFamily="JetBrains Mono Variable, monospace" fontSize="9" letterSpacing="1">
+        AQTOBE
+      </text>
+      <text x="300" y="172" fill="rgb(255 255 255 / 0.5)" fontFamily="JetBrains Mono Variable, monospace" fontSize="8">
+        50°17′N 57°10′E
+      </text>
+    </svg>
+  );
+}
+
+// ───────── Preloader: брифинг разведки ─────────
+export function Preloader({ ready, onDone, onLeave, briefing }: { ready: boolean; onDone: () => void; onLeave?: () => void; briefing: string[] }) {
   const [count, setCount] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const started = useRef(performance.now());
+  const cb = useRef({ onDone, onLeave });
+  cb.current = { onDone, onLeave };
 
   useEffect(() => {
     let raf = 0;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - started.current) / 1700);
-      const eased = 1 - Math.pow(1 - t, 3);
+      const t = Math.min(1, (now - started.current) / 2600);
+      const eased = 1 - Math.pow(1 - t, 2.2);
       const cap = ready ? 100 : 86;
       setCount(Math.min(cap, Math.round(eased * 100)));
       if (t < 1 || !ready) raf = requestAnimationFrame(tick);
@@ -358,115 +464,190 @@ export function Preloader({ ready, onDone, onLeave }: { ready: boolean; onDone: 
 
   useEffect(() => {
     if (count >= 100 && ready && !leaving) {
-      const t = setTimeout(() => setLeaving(true), 250);
+      const t = setTimeout(() => setLeaving(true), 450);
       return () => clearTimeout(t);
     }
   }, [count, ready, leaving]);
 
   useEffect(() => {
     if (leaving) {
-      onLeave?.();
-      const t = setTimeout(onDone, 1100);
+      cb.current.onLeave?.();
+      const t = setTimeout(() => cb.current.onDone(), 900);
       return () => clearTimeout(t);
     }
-  }, [leaving, onDone]);
+  }, [leaving]);
 
-  const lines = Math.min(BOOT_LINES.length, Math.floor((count / 100) * BOOT_LINES.length) + 1);
-  const cols = 6;
-
+  const segs = 24;
+  const lit = Math.round((count / 100) * segs);
   return (
-    <div className="fixed inset-0 z-[150]" onClick={() => ready && setLeaving(true)} data-cursor="skip">
-      <div className="absolute inset-0 flex">
-        {Array.from({ length: cols }).map((_, i) => (
-          <motion.div
-            key={i}
-            className="h-full flex-1 border-r border-line2/60 bg-bg last:border-r-0"
-            style={{ transformOrigin: 'top' }}
-            initial={{ scaleY: 1 }}
-            animate={leaving ? { scaleY: 0 } : { scaleY: 1 }}
-            transition={{ duration: 0.9, ease: QUART, delay: leaving ? 0.15 + Math.abs(i - (cols - 1) / 2) * 0.06 : 0 }}
-          />
-        ))}
-      </div>
-      <motion.div className="absolute inset-0 flex flex-col justify-between p-6 sm:p-12" animate={leaving ? { opacity: 0, y: -30 } : { opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EXPO }}>
-        <div className="flex items-start justify-between">
+    <motion.div
+      className="fixed inset-0 z-[150] bg-bg"
+      onClick={() => ready && setLeaving(true)}
+      data-cursor="пропустить"
+      initial={{ clipPath: 'inset(0% 0% 0% 0%)' }}
+      animate={leaving ? { clipPath: 'inset(50% 0% 50% 0%)' } : { clipPath: 'inset(0% 0% 0% 0%)' }}
+      transition={{ duration: 0.7, ease: QUART, delay: leaving ? 0.1 : 0 }}
+    >
+      <div className="bg-grid absolute inset-0 opacity-60" />
+      <div className="relative flex h-full flex-col p-5 sm:p-10">
+        <div className="flex items-start justify-between gap-4 border-b border-line2 pb-3 font-mono text-[10px] tracking-[0.2em] text-mute uppercase">
+          <span>
+            <span className="mr-2 inline-block bg-err px-1.5 py-0.5 text-[9px] text-bg">CLASSIFIED</span>
+            <Scramble text="OPERATION ADMIRAL 2029 // INTEL" />
+          </span>
+          <span className="hidden sm:block">50°17′N 57°10′E // ASIA/AQTOBE</span>
+        </div>
+
+        <div className="grid flex-1 grid-cols-1 items-center gap-8 py-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
           <div>
-            <Scramble text="ADMIRAL COMMAND CENTER" className="block text-xs font-extrabold tracking-[0.3em] text-ink" />
-            <Scramble text="OPERATION ADMIRAL 2029" className="label mt-1 block text-[10px]" delay={0.2} />
+            <div className="label mb-3 text-cyan">▸ INTEL BRIEFING</div>
+            <SplitText text="ОПЕРАЦИЯ" as="div" className="font-display text-[clamp(44px,8vw,110px)] leading-[0.9] font-semibold tracking-[0.02em]" delay={0.1} />
+            <SplitText text="«АДМИРАЛ»" as="div" className="font-display text-[clamp(44px,8vw,110px)] leading-[0.9] font-semibold tracking-[0.02em] text-cyan" delay={0.25} />
+            <div className="mt-6 flex flex-col gap-1.5 font-mono text-[12px] leading-5 tracking-[0.06em] text-ink/85">
+              {briefing.map((l, i) => (
+                <Typewriter key={i} text={l} delay={0.5 + i * 0.35} speed={18} className="block" caret={i === briefing.length - 1} />
+              ))}
+            </div>
           </div>
-          <span className="label hidden text-[10px] sm:block">ASIA/AQTOBE</span>
-        </div>
-        <div className="flex flex-col gap-1">
-          {BOOT_LINES.slice(0, lines).map((l, i) => (
-            <motion.div key={l} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4, ease: EXPO }} className="font-mono text-[11px] tracking-[0.14em] text-mute">
-              <span className={i === lines - 1 && count < 100 ? 'text-cyan' : 'text-ok'}>{i === lines - 1 && count < 100 ? '▸' : '✓'}</span> {l}
+          <motion.div
+            className="relative hidden aspect-[3/2] overflow-hidden border border-line lg:block"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 1, delay: 0.3 }}
+          >
+            <motion.div className="absolute inset-0" initial={{ scale: 2.6, x: '-6%', y: '-4%' }} animate={{ scale: 1, x: 0, y: 0 }} transition={{ duration: 2.6, ease: EXPO, delay: 0.3 }}>
+              <SatMap className="size-full" />
             </motion.div>
-          ))}
+            <div className="hud-corners pointer-events-none absolute inset-2" />
+            <div className="absolute top-3 left-4 font-mono text-[10px] tracking-[0.16em] text-cyan">SAT-LINK // LIVE</div>
+            <div className="absolute right-4 bottom-3 font-mono text-[10px] tracking-[0.16em] text-mute">ZOOM ×{(1 + (100 - count) / 40).toFixed(1)}</div>
+            <motion.div className="absolute inset-x-0 h-px bg-cyan/60" animate={{ top: ['0%', '100%'] }} transition={{ duration: 2.2, repeat: Infinity, ease: 'linear' }} />
+          </motion.div>
         </div>
+
         <div className="flex items-end justify-between gap-6">
-          <div className="max-w-xs text-xs text-dim">DISCIPLINE. EXECUTION. PROGRESS.</div>
-          <div className="num text-[96px] leading-[0.8] font-light tracking-tight text-ink sm:text-[180px]">
-            {String(count).padStart(3, '0')}
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 flex justify-between font-mono text-[10px] tracking-[0.2em] text-mute">
+              <span className="flicker">{count < 100 ? 'LOADING' : 'READY — НАЖМИТЕ ДЛЯ ПРОДОЛЖЕНИЯ'}</span>
+              <span className="num">{String(count).padStart(3, '0')}%</span>
+            </div>
+            <div className="flex gap-[3px]">
+              {Array.from({ length: segs }).map((_, i) => (
+                <span key={i} className="h-2 flex-1" style={{ background: i < lit ? 'var(--color-cyan)' : 'var(--color-line2)', boxShadow: i < lit ? '0 0 8px rgb(var(--accent-rgb) / 0.5)' : 'none' }} />
+              ))}
+            </div>
           </div>
         </div>
-        <div className="absolute right-0 bottom-0 left-0 h-[2px] bg-line2">
-          <div className="h-full bg-cyan shadow-[0_0_12px_#55D6E8]" style={{ width: `${count}%`, transition: 'width 0.1s linear' }} />
-        </div>
-      </motion.div>
-    </div>
+      </div>
+    </motion.div>
   );
 }
 
-// ───────── Route curtain ─────────
+// ───────── Переход между разделами: «загрузка уровня» ─────────
 export function RouteCurtain({ phase, index, title }: { phase: 'idle' | 'cover' | 'reveal'; index: string; title: string }) {
-  const cols = 5;
+  const bands = 7;
   const covering = phase === 'cover';
   const chars = useMemo(() => [...title], [title]);
   return (
     <AnimatePresence>
       {phase !== 'idle' && (
         <motion.div key="curtain" className="pointer-events-none fixed inset-0 z-[140]" initial={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.01 } }}>
-          <div className="absolute inset-0 flex">
-            {Array.from({ length: cols }).map((_, i) => (
+          <div className="absolute inset-0 flex flex-col">
+            {Array.from({ length: bands }).map((_, i) => (
               <motion.div
                 key={i}
-                className="relative h-full flex-1 bg-bg2"
-                style={{ transformOrigin: covering ? 'bottom' : 'top' }}
-                initial={{ scaleY: 0 }}
-                animate={{ scaleY: covering ? 1 : 0 }}
-                transition={{ duration: covering ? 0.5 : 0.6, ease: QUART, delay: i * 0.04 }}
+                className="relative w-full flex-1 bg-bg"
+                style={{ transformOrigin: covering ? 'left' : 'right' }}
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: covering ? 1 : 0 }}
+                transition={{ duration: covering ? 0.42 : 0.5, ease: QUART, delay: i * 0.035 }}
               >
-                <span className="absolute inset-x-0 top-0 h-px bg-cyan/40" />
+                <span className="absolute inset-y-0 right-0 w-px bg-cyan/50" />
               </motion.div>
             ))}
           </div>
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-            <div className="overflow-hidden">
-              <motion.div
-                className="num text-sm tracking-[0.3em] text-cyan"
-                initial={{ y: '110%' }}
-                animate={{ y: covering ? '0%' : '-110%' }}
-                transition={{ duration: 0.45, ease: EXPO, delay: covering ? 0.2 : 0 }}
-              >
-                {index}
-              </motion.div>
+          <motion.div
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: covering ? 1 : 0 }}
+            transition={{ duration: covering ? 0.25 : 0.15, delay: covering ? 0.25 : 0 }}
+          >
+            <div className="bg-grid absolute inset-0 opacity-50" />
+            <div className="absolute bottom-10 left-6 sm:bottom-14 sm:left-14">
+              <div className="mb-2 font-mono text-[11px] tracking-[0.24em] text-cyan">▸ LOADING // {index}</div>
+              <div className="flex overflow-hidden">
+                {chars.map((ch, i) => (
+                  <motion.span
+                    key={i}
+                    className="font-display inline-block text-[44px] leading-none font-semibold tracking-[0.04em] text-ink sm:text-[88px]"
+                    initial={{ y: '110%' }}
+                    animate={{ y: covering ? '0%' : '-110%' }}
+                    transition={{ duration: 0.45, ease: EXPO, delay: (covering ? 0.25 : 0) + i * 0.015 }}
+                  >
+                    {ch === ' ' ? ' ' : ch}
+                  </motion.span>
+                ))}
+              </div>
+              <div className="mt-4 flex w-[min(420px,80vw)] gap-[3px]">
+                {Array.from({ length: 16 }).map((_, i) => (
+                  <motion.span
+                    key={i}
+                    className="h-1.5 flex-1 bg-cyan"
+                    initial={{ opacity: 0.12 }}
+                    animate={{ opacity: covering ? 1 : 0.12 }}
+                    transition={{ duration: 0.05, delay: covering ? 0.3 + i * 0.02 : 0 }}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="flex overflow-hidden">
-              {chars.map((c, i) => (
-                <motion.span
-                  key={i}
-                  className="inline-block text-[34px] font-extrabold tracking-[0.12em] text-ink sm:text-[56px]"
-                  initial={{ y: '110%' }}
-                  animate={{ y: covering ? '0%' : '-110%' }}
-                  transition={{ duration: 0.5, ease: EXPO, delay: (covering ? 0.18 : 0) + i * 0.018 }}
-                >
-                  {c === ' ' ? ' ' : c}
-                </motion.span>
-              ))}
+            <div className="absolute top-24 right-6 text-right font-mono text-[10px] tracking-[0.2em] text-mute sm:right-14">
+              <div>GRID 50.28 / 57.17</div>
+              <div>SIGNAL ▮▮▮▮▯</div>
             </div>
-          </div>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+// ───────── Баннер «OBJECTIVE COMPLETE» ─────────
+export interface HudMessage {
+  id: string;
+  kicker: string;
+  title: string;
+  sub?: string;
+  tone?: 'ok' | 'warn';
+}
+
+export function HudBanner({ message }: { message: HudMessage | null }) {
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-20 z-[96] flex justify-center px-4" aria-live="polite">
+      <AnimatePresence mode="wait">
+        {message && (
+          <motion.div key={message.id} className="flex flex-col items-center bg-[radial-gradient(ellipse_at_center,rgb(0_0_0/0.85)_30%,transparent_72%)] px-20 py-6 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10, transition: { duration: 0.3 } }}>
+            <div className="flex items-center gap-3">
+              <motion.span className="h-px w-16 bg-cyan sm:w-28" style={{ transformOrigin: 'right' }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.5, ease: EXPO }} />
+              <Scramble text={message.kicker} className="font-mono text-[11px] tracking-[0.3em] text-cyan" />
+              <motion.span className="h-px w-16 bg-cyan sm:w-28" style={{ transformOrigin: 'left' }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.5, ease: EXPO }} />
+            </div>
+            <motion.div
+              className="font-display mt-1 text-[30px] leading-tight font-semibold tracking-[0.08em] uppercase sm:text-[44px]"
+              style={{ color: message.tone === 'warn' ? 'var(--color-warn)' : 'var(--color-ink)', textShadow: '0 0 24px rgb(var(--accent-rgb) / 0.45)' }}
+              initial={{ opacity: 0, scale: 1.25, filter: 'blur(6px)' }}
+              animate={{ opacity: [0, 1, 0.6, 1], scale: 1, filter: 'blur(0px)' }}
+              transition={{ duration: 0.5, ease: EXPO }}
+            >
+              {message.title}
+            </motion.div>
+            {message.sub && (
+              <motion.div className="mt-1 max-w-md truncate font-mono text-[12px] tracking-[0.08em] text-mute" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
+                {message.sub}
+              </motion.div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

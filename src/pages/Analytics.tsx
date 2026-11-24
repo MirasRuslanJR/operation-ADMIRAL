@@ -13,8 +13,8 @@ import { addDaysKey, addMonthsKey, fmtDate, fmtIso, fmtMinutes, fmtShort, monthE
 
 type Tab = 'DAY' | 'WEEK' | 'MONTH' | 'DISCIPLINE';
 
-const C_DONE = '#55D6E8';
-const C_OPEN = '#3a4a5e';
+const C_DONE = 'var(--color-cyan)';
+const C_OPEN = 'var(--color-line)';
 
 export default function Analytics() {
   const [tab, setTab] = useState<Tab>('WEEK');

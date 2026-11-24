@@ -128,7 +128,7 @@ export default function Goals() {
                       >
                         <motion.div
                           className="h-full"
-                          style={{ background: current ? 'rgb(85 214 232 / 0.35)' : 'rgb(76 131 245 / 0.25)' }}
+                          style={{ background: current ? 'rgb(var(--accent-rgb) / 0.35)' : 'rgb(var(--blue-rgb) / 0.25)' }}
                           initial={{ width: 0 }}
                           animate={{ width: `${v ?? 0}%` }}
                           transition={{ duration: 1, delay: 0.4 + i * 0.08, ease: EASE }}

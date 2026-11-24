@@ -2,14 +2,14 @@ import type { AppSettings, PersistedData, Task, Goal, Project, Habit, CalendarEv
 import { CATEGORIES, PRIORITIES, STATUSES } from './meta';
 import { DEFAULT_TZ } from './time';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const BACKUP_FORMAT = 'admiral-command-center-backup';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   projectName: 'OPERATION ADMIRAL 2029',
   timezone: DEFAULT_TZ,
   language: 'ru',
-  theme: 'NAVAL',
+  theme: 'TACTICAL',
   animations: 'FULL',
   reducedMotion: 'SYSTEM',
   scene3d: 'AUTO',
@@ -122,9 +122,7 @@ export function normalizeData(input: unknown, fromVersion = SCHEMA_VERSION): Per
   if (!isObj(input)) return base;
   const d = input as Record<string, unknown>;
 
-  // Миграции по версиям схемы. При изменении схемы добавлять шаги сюда:
-  // if (fromVersion < 2) { ... }
-  void fromVersion;
+  // Миграции по версиям схемы. При изменении схемы добавлять шаги сюда.
 
   const settingsIn = isObj(d.settings) ? (d.settings as Partial<AppSettings>) : {};
   const settings: AppSettings = {
@@ -133,6 +131,8 @@ export function normalizeData(input: unknown, fromVersion = SCHEMA_VERSION): Per
     notifications: { ...DEFAULT_SETTINGS.notifications, ...(isObj(settingsIn.notifications) ? settingsIn.notifications : {}) },
     language: 'ru',
   };
+  // v2: новый визуальный стиль TACTICAL по умолчанию
+  if (fromVersion < 2 || !['TACTICAL', 'NIGHT', 'NAVAL'].includes(settings.theme)) settings.theme = 'TACTICAL';
 
   return {
     tasks: arr<Task>(d.tasks).map((t) => normalizeTask(t as never)).filter((t): t is Task => !!t),

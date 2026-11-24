@@ -322,7 +322,7 @@ function MonthGrid({ anchor, today, weekStartsOn, selected, onSelect, tasksByDat
                 )}
               >
                 <div className="flex items-center justify-between">
-                  <span className={cx('num text-xs', d === today ? 'flex size-5 items-center justify-center rounded-full bg-cyan font-bold text-[#04121a]' : 'text-mute')}>{Number(d.slice(8))}</span>
+                  <span className={cx('num text-xs', d === today ? 'flex size-5 items-center justify-center rounded-full bg-cyan font-bold text-on-accent' : 'text-mute')}>{Number(d.slice(8))}</span>
                   {req.length > 0 && (
                     <span className={cx('num hidden text-[10px] sm:block', reqDone === req.length ? 'text-ok' : hasOverdue ? 'text-warn' : 'text-mute')}>
                       {reqDone}/{req.length}

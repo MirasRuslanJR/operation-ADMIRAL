@@ -1,17 +1,67 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AdaptiveDpr } from '@react-three/drei';
 import * as THREE from 'three';
 
 export type SceneState = 'ACTIVE' | 'COMPLETE' | 'NEUTRAL' | 'WARNING';
 
-const STATE_COLOR: Record<SceneState, string> = {
-  ACTIVE: '#55D6E8',
-  COMPLETE: '#50C99A',
-  NEUTRAL: '#6F8FD8',
-  WARNING: '#55D6E8',
+export type SceneTheme = 'TACTICAL' | 'NIGHT' | 'NAVAL';
+
+interface Palette {
+  state: Record<SceneState, string>;
+  warn: string;
+  secondary: string;
+  base: string;
+  metal: string;
+  dim: string;
+  fog: string;
+  particles: string;
+  grid: [string, string];
+}
+
+const PALETTES: Record<SceneTheme, Palette> = {
+  TACTICAL: {
+    state: { ACTIVE: '#B8E04A', COMPLETE: '#62E39A', NEUTRAL: '#7F8C72', WARNING: '#B8E04A' },
+    warn: '#E8AD45',
+    secondary: '#7AA0B8',
+    base: '#0b100a',
+    metal: '#121a11',
+    dim: '#2d3b2a',
+    fog: '#080A07',
+    particles: '#B8E04A',
+    grid: ['#2c3d22', '#141c12'],
+  },
+  NIGHT: {
+    state: { ACTIVE: '#9FD63C', COMPLETE: '#4FC98C', NEUTRAL: '#66735c', WARNING: '#9FD63C' },
+    warn: '#E8AD45',
+    secondary: '#6d8fa5',
+    base: '#070a06',
+    metal: '#0d140c',
+    dim: '#233021',
+    fog: '#040503',
+    particles: '#9FD63C',
+    grid: ['#22301b', '#0f150d'],
+  },
+  NAVAL: {
+    state: { ACTIVE: '#55D6E8', COMPLETE: '#50C99A', NEUTRAL: '#6F8FD8', WARNING: '#55D6E8' },
+    warn: '#F3B94F',
+    secondary: '#4C83F5',
+    base: '#0b1420',
+    metal: '#121e2e',
+    dim: '#243346',
+    fog: '#070B12',
+    particles: '#7FDCEB',
+    grid: ['#1d3a4a', '#13202e'],
+  },
 };
-const WARN = new THREE.Color('#F3B94F');
+
+const PaletteCtx = createContext<Palette>(PALETTES.TACTICAL);
+const usePalette = () => useContext(PaletteCtx);
+
+export interface Blip {
+  done: boolean;
+  overdue: boolean;
+}
 const SPEED: Record<SceneState, number> = { ACTIVE: 1, COMPLETE: 0.35, NEUTRAL: 0.45, WARNING: 0.8 };
 
 interface Props {
@@ -21,10 +71,14 @@ interface Props {
   lowPower: boolean;
   running: boolean;
   hero?: boolean;
+  theme?: SceneTheme;
+  blips?: Blip[];
 }
 
-export default function CommandScene({ state, progress, reduced, lowPower, running, hero }: Props) {
+export default function CommandScene({ state, progress, reduced, lowPower, running, hero, theme = 'TACTICAL', blips = [] }: Props) {
+  const pal = PALETTES[theme] ?? PALETTES.TACTICAL;
   return (
+    <PaletteCtx.Provider value={pal}>
     <Canvas
       camera={{ position: [0, 2.9, 7.2], fov: 38, near: 0.1, far: 60 }}
       dpr={lowPower ? [1, 1.25] : [1, 1.75]}
@@ -33,20 +87,21 @@ export default function CommandScene({ state, progress, reduced, lowPower, runni
       style={{ background: 'transparent' }}
     >
       <AdaptiveDpr pixelated={false} />
-      <fog attach="fog" args={['#070B12', 9, 20]} />
+      <fog attach="fog" args={[pal.fog, 9, 20]} />
       <ambientLight intensity={0.35} />
-      <pointLight position={[3, 4, 3]} intensity={18} color="#55D6E8" distance={14} />
-      <pointLight position={[-4, -1, 2]} intensity={10} color="#4C83F5" distance={12} />
+      <pointLight position={[3, 4, 3]} intensity={18} color={pal.state.ACTIVE} distance={14} />
+      <pointLight position={[-4, -1, 2]} intensity={10} color={pal.secondary} distance={12} />
       <directionalLight position={[0, 6, 2]} intensity={0.4} />
       <Fit hero={hero}>
         <Rig reduced={reduced}>
-          <Compass state={state} progress={progress} reduced={reduced} />
+          <Compass state={state} progress={progress} reduced={reduced} blips={blips} />
           <Ship state={state} reduced={reduced} />
         </Rig>
       </Fit>
       <Particles count={lowPower ? 220 : 650} reduced={reduced} />
       <GroundGrid />
     </Canvas>
+    </PaletteCtx.Provider>
   );
 }
 
@@ -91,12 +146,14 @@ function Rig({ children, reduced }: { children: React.ReactNode; reduced: boolea
 }
 
 function useStateColor(state: SceneState) {
-  const color = useRef(new THREE.Color(STATE_COLOR[state]));
-  const target = useMemo(() => new THREE.Color(STATE_COLOR[state]), [state]);
+  const pal = usePalette();
+  const color = useRef(new THREE.Color(pal.state[state]));
+  const target = useMemo(() => new THREE.Color(pal.state[state]), [state, pal]);
   return { color, target };
 }
 
-function Compass({ state, progress, reduced }: { state: SceneState; progress: number; reduced: boolean }) {
+function Compass({ state, progress, reduced, blips }: { state: SceneState; progress: number; reduced: boolean; blips: Blip[] }) {
+  const pal = usePalette();
   const { color, target } = useStateColor(state);
   const ringA = useRef<THREE.Mesh>(null);
   const ringB = useRef<THREE.Mesh>(null);
@@ -236,11 +293,11 @@ function Compass({ state, progress, reduced }: { state: SceneState; progress: nu
       {/* Основание */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
         <circleGeometry args={[2.2, 96]} />
-        <meshStandardMaterial color="#0b1420" metalness={0.6} roughness={0.55} transparent opacity={0.85} />
+        <meshStandardMaterial color={pal.base} metalness={0.6} roughness={0.55} transparent opacity={0.85} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[2.12, 2.2, 128]} />
-        <meshStandardMaterial ref={addMat} color="#0d1420" emissiveIntensity={0.8} />
+        <meshStandardMaterial ref={addMat} color={pal.base} emissiveIntensity={0.8} />
       </mesh>
 
       <group ref={dial}>
@@ -249,7 +306,7 @@ function Compass({ state, progress, reduced }: { state: SceneState; progress: nu
           m.instanceMatrix.needsUpdate = true;
         }}>
           <boxGeometry args={[1, 0.01, 0.012]} />
-          <meshStandardMaterial ref={addMat} color="#0d1420" emissiveIntensity={0.9} />
+          <meshStandardMaterial ref={addMat} color={pal.base} emissiveIntensity={0.9} />
         </instancedMesh>
         <lineSegments geometry={radial}>
           <lineBasicMaterial ref={addLineMat} transparent opacity={0.18} />
@@ -260,7 +317,7 @@ function Compass({ state, progress, reduced }: { state: SceneState; progress: nu
           return (
             <mesh key={i} position={[Math.sin(a) * 2.45, 0.02, -Math.cos(a) * 2.45]} rotation={[-Math.PI / 2, 0, -a]}>
               <coneGeometry args={[0.07, 0.18, 3]} />
-              <meshStandardMaterial ref={i === 0 ? addMat : undefined} color={i === 0 ? '#0d1420' : '#243346'} emissiveIntensity={i === 0 ? 1.4 : 0} />
+              <meshStandardMaterial ref={i === 0 ? addMat : undefined} color={i === 0 ? pal.base : pal.dim} emissiveIntensity={i === 0 ? 1.4 : 0} />
             </mesh>
           );
         })}
@@ -274,45 +331,47 @@ function Compass({ state, progress, reduced }: { state: SceneState; progress: nu
 
       {/* Прогресс дня */}
       <mesh geometry={progressGeo} rotation={[-Math.PI / 2, 0, -Math.PI / 2]} position={[0, 0.03, 0]}>
-        <meshStandardMaterial ref={progressMat} color="#000" emissive="#50C99A" emissiveIntensity={1.6} transparent opacity={0} />
+        <meshStandardMaterial ref={progressMat} color="#000" emissive={pal.state.COMPLETE} emissiveIntensity={1.6} transparent opacity={0} />
       </mesh>
 
       {/* Навигационные кольца */}
       <mesh ref={ringA} rotation={[Math.PI / 2 + 0.35, 0, 0]} position={[0, 0.9, 0]}>
         <torusGeometry args={[2.6, 0.012, 8, 180]} />
-        <meshStandardMaterial ref={addMat} color="#0d1420" emissiveIntensity={1.1} transparent opacity={0.9} />
+        <meshStandardMaterial ref={addMat} color={pal.base} emissiveIntensity={1.1} transparent opacity={0.9} />
       </mesh>
       <mesh ref={ringB} rotation={[1.1, 0, 0]} position={[0, 0.9, 0]}>
         <torusGeometry args={[2.25, 0.008, 8, 160]} />
-        <meshStandardMaterial ref={addMat} color="#0d1420" emissiveIntensity={0.7} transparent opacity={0.7} />
+        <meshStandardMaterial ref={addMat} color={pal.base} emissiveIntensity={0.7} transparent opacity={0.7} />
       </mesh>
       <mesh ref={ringC} rotation={[0, 0.5, 0]} position={[0, 0.9, 0]}>
         <torusGeometry args={[2.95, 0.006, 6, 200]} />
-        <meshStandardMaterial ref={addMat} color="#0d1420" emissiveIntensity={0.5} transparent opacity={0.6} />
+        <meshStandardMaterial ref={addMat} color={pal.base} emissiveIntensity={0.5} transparent opacity={0.6} />
       </mesh>
       {/* Кольцо предупреждения */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <torusGeometry args={[2.42, 0.02, 6, 160]} />
-        <meshStandardMaterial ref={warnMat} color="#000" emissive={WARN} emissiveIntensity={0} transparent opacity={0} />
+        <meshStandardMaterial ref={warnMat} color="#000" emissive={pal.warn} emissiveIntensity={0} transparent opacity={0} />
       </mesh>
 
       {/* Гироскоп */}
       <mesh ref={gyro} position={[0, 0.9, 0]}>
         <icosahedronGeometry args={[0.55, 1]} />
-        <meshStandardMaterial ref={addMat} color="#0d1420" emissiveIntensity={0.35} wireframe transparent opacity={0.35} />
+        <meshStandardMaterial ref={addMat} color={pal.base} emissiveIntensity={0.35} wireframe transparent opacity={0.35} />
       </mesh>
+
+      <RadarSweep reduced={reduced} blips={blips} color={pal.state.ACTIVE} warn={pal.warn} done={pal.state.COMPLETE} />
 
       {/* Стрелка */}
       <group ref={needle} position={[0, 0.12, 0]}>
         <mesh geometry={needleGeo} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1, 0.35]}>
-          <meshStandardMaterial ref={addMat} color="#0f2a33" metalness={0.5} roughness={0.3} emissiveIntensity={1.2} />
+          <meshStandardMaterial ref={addMat} color={pal.metal} metalness={0.5} roughness={0.3} emissiveIntensity={1.2} />
         </mesh>
         <mesh geometry={needleGeo} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.8, 0.35]}>
-          <meshStandardMaterial color="#1b2b44" metalness={0.6} roughness={0.35} emissive="#4C83F5" emissiveIntensity={0.35} />
+          <meshStandardMaterial color={pal.metal} metalness={0.6} roughness={0.35} emissive={pal.secondary} emissiveIntensity={0.35} />
         </mesh>
         <mesh>
           <cylinderGeometry args={[0.14, 0.14, 0.08, 24]} />
-          <meshStandardMaterial color="#121e2e" metalness={0.8} roughness={0.25} />
+          <meshStandardMaterial color={pal.metal} metalness={0.8} roughness={0.25} />
         </mesh>
         <mesh position={[0, 0.05, 0]}>
           <sphereGeometry args={[0.06, 16, 16]} />
@@ -325,6 +384,7 @@ function Compass({ state, progress, reduced }: { state: SceneState; progress: nu
 
 /** Абстрактный корабль, идущий по орбите */
 function Ship({ state, reduced }: { state: SceneState; reduced: boolean }) {
+  const pal = usePalette();
   const ref = useRef<THREE.Group>(null);
   const angle = useRef(0.6);
   const { color, target } = useStateColor(state);
@@ -359,7 +419,7 @@ function Ship({ state, reduced }: { state: SceneState; reduced: boolean }) {
   return (
     <group ref={ref} scale={0.9}>
       <mesh geometry={hull}>
-        <meshStandardMaterial color="#101b29" metalness={0.7} roughness={0.35} />
+        <meshStandardMaterial color={pal.metal} metalness={0.7} roughness={0.35} />
       </mesh>
       <lineSegments geometry={edges}>
         <lineBasicMaterial ref={edgeMat} transparent opacity={0.9} />
@@ -369,6 +429,7 @@ function Ship({ state, reduced }: { state: SceneState; reduced: boolean }) {
 }
 
 function Particles({ count, reduced }: { count: number; reduced: boolean }) {
+  const pal = usePalette();
   const ref = useRef<THREE.Points>(null);
   const geo = useMemo(() => {
     const pos = new Float32Array(count * 3);
@@ -389,18 +450,104 @@ function Particles({ count, reduced }: { count: number; reduced: boolean }) {
   });
   return (
     <points ref={ref} geometry={geo}>
-      <pointsMaterial size={0.028} color="#7FDCEB" transparent opacity={0.55} sizeAttenuation depthWrite={false} />
+      <pointsMaterial size={0.028} color={pal.particles} transparent opacity={0.55} sizeAttenuation depthWrite={false} />
     </points>
   );
 }
 
 function GroundGrid() {
+  const pal = usePalette();
   const grid = useMemo(() => {
-    const g = new THREE.GridHelper(16, 32, '#1d3a4a', '#13202e');
+    const g = new THREE.GridHelper(16, 32, pal.grid[0], pal.grid[1]);
     const m = g.material as THREE.Material;
     m.transparent = true;
     m.opacity = 0.35;
     return g;
-  }, []);
+  }, [pal]);
   return <primitive object={grid} position={[0, -1.25, 0]} />;
+}
+
+/** Луч радара (шейдер) и отметки задач дня, вспыхивающие при прохождении луча */
+function RadarSweep({ reduced, blips, color, warn, done }: { reduced: boolean; blips: Blip[]; color: string; warn: string; done: string }) {
+  const mat = useRef<THREE.ShaderMaterial>(null);
+  const blipMats = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const ringMats = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const ringMeshes = useRef<(THREE.Mesh | null)[]>([]);
+  const angle = useRef(0);
+  const uniforms = useMemo(() => ({ uAngle: { value: 0 }, uColor: { value: new THREE.Color(color) } }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    uniforms.uColor.value.set(color);
+  }, [color, uniforms]);
+
+  const placed = useMemo(
+    () =>
+      blips.slice(0, 24).map((b, i) => {
+        const a = i * 2.39996 + 0.7;
+        const r = 0.55 + ((i * 0.618034) % 1) * 1.25;
+        return { ...b, a, r, x: Math.cos(a) * r, z: Math.sin(a) * r };
+      }),
+    [blips],
+  );
+
+  useFrame((_, dt) => {
+    if (!reduced) angle.current = (angle.current + dt * 1.15) % (Math.PI * 2);
+    uniforms.uAngle.value = angle.current;
+    placed.forEach((b, i) => {
+      // угол отметки в системе координат луча (круг повёрнут на -90° по X)
+      let diff = (angle.current + b.a) % (Math.PI * 2);
+      if (diff < 0) diff += Math.PI * 2;
+      const glow = reduced ? 0.8 : Math.exp(-diff * 1.6);
+      const m = blipMats.current[i];
+      if (m) m.opacity = 0.25 + 0.75 * glow;
+      const rm = ringMats.current[i];
+      const mesh = ringMeshes.current[i];
+      if (rm && mesh) {
+        rm.opacity = 0.6 * glow;
+        const sc = 1 + (1 - glow) * 2.2;
+        mesh.scale.set(sc, sc, sc);
+      }
+    });
+  });
+
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <circleGeometry args={[2.05, 96]} />
+        <shaderMaterial
+          ref={mat}
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          uniforms={uniforms}
+          vertexShader={`varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`}
+          fragmentShader={`uniform float uAngle; uniform vec3 uColor; varying vec2 vP;
+            void main(){
+              float a = atan(vP.y, vP.x);
+              float d = mod(uAngle - a, 6.28318);
+              float r = length(vP) / 2.05;
+              float trail = exp(-d * 2.4) * 0.55;
+              float edge = smoothstep(0.04, 0.0, d) * 0.6;
+              float ring = smoothstep(0.012, 0.0, abs(fract(r * 4.0) - 0.5) - 0.48) * 0.08;
+              float alpha = (trail + edge) * smoothstep(1.0, 0.92, r) + ring;
+              gl_FragColor = vec4(uColor, alpha);
+            }`}
+        />
+      </mesh>
+      {placed.map((b, i) => {
+        const c = b.done ? done : b.overdue ? warn : '#ffffff';
+        return (
+          <group key={i} position={[b.x, 0.04, b.z]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[0.09, 20]} />
+              <meshBasicMaterial ref={(m) => (blipMats.current[i] = m)} color={c} transparent opacity={0.6} depthWrite={false} />
+            </mesh>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} ref={(m) => (ringMeshes.current[i] = m)}>
+              <ringGeometry args={[0.11, 0.13, 28]} />
+              <meshBasicMaterial ref={(m) => (ringMats.current[i] = m)} color={c} transparent opacity={0} depthWrite={false} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
 }

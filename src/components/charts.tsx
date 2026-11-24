@@ -351,7 +351,7 @@ export function Donut({ items, center, format = (v: number) => String(v), size =
 }
 
 // ───────── Heatmap calendar ─────────
-const HEAT = ['rgb(255 255 255 / 0.04)', '#173a48', '#1d6273', '#2a93a6', '#55D6E8'];
+const HEAT = ['rgb(255 255 255 / 0.04)', 'rgb(var(--accent-rgb) / 0.2)', 'rgb(var(--accent-rgb) / 0.4)', 'rgb(var(--accent-rgb) / 0.65)', 'rgb(var(--accent-rgb) / 1)'];
 
 export function Heatmap({ days, values, weekStartsOn = 1, format }: { days: string[]; values: Record<string, number>; weekStartsOn?: 0 | 1; format: (d: string, v: number) => string }) {
   const [hover, setHover] = useState<{ d: string; i: number; j: number } | null>(null);

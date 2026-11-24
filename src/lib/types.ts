@@ -307,7 +307,7 @@ export interface AppSettings {
   projectName: string;
   timezone: string;
   language: 'ru';
-  theme: 'NAVAL' | 'ABYSS';
+  theme: 'TACTICAL' | 'NIGHT' | 'NAVAL';
   animations: 'FULL' | 'REDUCED';
   reducedMotion: 'SYSTEM' | 'ON' | 'OFF';
   scene3d: 'AUTO' | 'ON' | 'OFF';
