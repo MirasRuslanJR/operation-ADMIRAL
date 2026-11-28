@@ -2,6 +2,17 @@
 
 Приложение хранит данные в Supabase PostgreSQL и синхронизирует их между компьютером, ноутбуком и телефоном. Без переменных окружения Supabase оно работает в прежнем **локальном режиме** (данные только в браузере).
 
+## Текущая конфигурация
+
+| | |
+|---|---|
+| Сайт | https://operation-admiral-flax.vercel.app (Vercel, команда `mirasruslanjrs-projects`, проект `operation-admiral`) |
+| Supabase | проект `admiral-command-center`, организация `admiral m1ras`, регион Frankfurt (eu-central-1) |
+| Project URL | `https://jhsfsqveotwycwdtdhuf.supabase.co` |
+| Регистрация | выключена; владелец создан вручную |
+| Redirect URLs | сайт на Vercel, `localhost:5173`, `127.0.0.1:5173`, `localhost:4173` |
+| Переменные Vercel | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` — Production и Preview |
+
 ## Как это устроено
 
 ```

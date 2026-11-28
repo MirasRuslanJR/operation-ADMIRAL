@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { Cursor, Grain, HudBanner, Preloader, RouteCurtain, type HudMessage } from './components/fx';
-import { diffDays, nowParts, fmtDate } from './lib/time';
+import { nowParts, fmtDate } from './lib/time';
+import { briefingLines } from './lib/briefing';
+import { installSoundUnlock, installUiSounds, setSoundEnabled, sfx } from './lib/sfx';
 import { isOpen } from './lib/stats';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop } from './components/fx/scroll';
 import { NAV } from './components/layout/nav';
@@ -154,16 +156,19 @@ export default function App() {
   const settings = useStore((s) => s.settings);
   const tasks = useStore((s) => s.tasks);
   const np = nowParts();
-  const dayNo = Math.max(1, diffDays(np.date, settings.operationStart) + 1);
-  const totalDays = Math.max(1, diffDays(settings.operationEnd, settings.operationStart) + 1);
-  const orders = tasks.filter((t) => t.date === np.date && t.kind === 'REQUIRED' && isOpen(t)).length;
-  const briefing = [
-    `ОПЕРАЦИЯ ....... ${settings.projectName}`,
-    `ДАТА ........... ${fmtDate(np.date, 'dd.MM.yyyy')} · ${np.time}`,
-    `ЛОКАЦИЯ ........ ${settings.timezone === 'Asia/Aqtobe' ? 'АКТОБЕ, КАЗАХСТАН' : settings.timezone}`,
-    `ДЕНЬ ОПЕРАЦИИ .. ${String(dayNo).padStart(3, '0')} / ${totalDays}`,
-    `ПРИКАЗЫ ДНЯ .... ${hydrated ? (orders ? `${orders} В РАБОТЕ` : 'НЕТ ОБЯЗАТЕЛЬНЫХ') : 'ЗАГРУЗКА'}`,
-  ];
+  const briefing = briefingLines(settings);
+  // Приказы дня — задачи брифинга
+  const orders = tasks.filter((t) => t.date === np.date && t.kind === 'REQUIRED' && isOpen(t)).map((t) => t.title);
+  const preloaderObjectives = hydrated ? (orders.length ? orders : ['Обязательных задач на сегодня нет', 'Импортировать план или добавить задачи']) : [];
+
+  // Звуки интерфейса
+  useEffect(() => {
+    setSoundEnabled(settings.sounds && !reduced);
+  }, [settings.sounds, reduced]);
+  useEffect(() => {
+    installSoundUnlock();
+    installUiSounds();
+  }, []);
 
   // Приложение монтируется в момент, когда шторки прелоадера начинают подниматься
   const [lifting, setLifting] = useState(false);
@@ -216,7 +221,7 @@ export default function App() {
         </>
       )}
       {showApp && <ObjectiveWatcher />}
-      {booting && <Preloader ready={hydrated} onLeave={() => setLifting(true)} onDone={finishBoot} briefing={briefing} />}
+      {booting && <Preloader ready={hydrated} onLeave={() => setLifting(true)} onDone={finishBoot} briefing={briefing} objectives={preloaderObjectives} sound={settings.sounds} />}
       <Grain />
       <Cursor />
     </MotionConfig>
@@ -271,6 +276,7 @@ function ObjectiveWatcher() {
   useEffect(() => {
     if (current || !queue.length) return;
     setCurrent(queue[0]);
+    sfx.objective();
     setQueue((q) => q.slice(1));
   }, [queue, current]);
 

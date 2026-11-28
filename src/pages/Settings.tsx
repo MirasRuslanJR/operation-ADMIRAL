@@ -114,6 +114,9 @@ export default function SettingsPage() {
               <Field label="Конец операции">
                 <Input type="date" value={settings.operationEnd} onChange={(e) => e.target.value && e.target.value > settings.operationStart && set({ operationEnd: e.target.value })} />
               </Field>
+              <Field label="Позывной" hint="Показывается в брифингах миссий">
+                <Input value={settings.callsign} maxLength={24} onChange={(e) => set({ callsign: e.target.value })} placeholder="Адмирал" />
+              </Field>
               <Field label="Учебная цель в день, мин">
                 <Input type="number" min={0} step={15} value={settings.dailyStudyTargetMinutes} onChange={(e) => set({ dailyStudyTargetMinutes: Math.max(0, Number(e.target.value) || 0) })} />
               </Field>
@@ -175,6 +178,7 @@ export default function SettingsPage() {
         <Panel delay={0.08}>
           <PanelHeader code="03" title="Внешний вид и анимации" />
           <div className="flex flex-col gap-3 px-4 pb-5 sm:px-5">
+            <Toggle checked={settings.sounds} onChange={(v) => set({ sounds: v })} label="Звуки интерфейса" description="Тихие сигналы меню, телетайп в брифингах, звук выполненной задачи." />
             <Field label="Тема">
               <Segmented
                 value={settings.theme}

@@ -1,6 +1,7 @@
 import { createElement, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion, useInView, useMotionValue, useSpring } from 'framer-motion';
 import { useMediaQuery, useReducedMotion } from '../../hooks';
+import { MissionScene, TerrainMap } from './MissionIntro';
 
 export const EXPO = [0.16, 1, 0.3, 1] as const;
 export const QUART = [0.76, 0, 0.24, 1] as const;
@@ -441,19 +442,36 @@ export function SatMap({ className }: { className?: string }) {
   );
 }
 
-// ───────── Preloader: брифинг разведки ─────────
-export function Preloader({ ready, onDone, onLeave, briefing }: { ready: boolean; onDone: () => void; onLeave?: () => void; briefing: string[] }) {
+// ───────── Preloader: интро миссии при запуске ─────────
+export function Preloader({
+  ready,
+  onDone,
+  onLeave,
+  briefing,
+  objectives = [],
+  sound = true,
+}: {
+  ready: boolean;
+  onDone: () => void;
+  onLeave?: () => void;
+  briefing: string[];
+  objectives?: string[];
+  sound?: boolean;
+}) {
   const [count, setCount] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const started = useRef(performance.now());
   const cb = useRef({ onDone, onLeave });
   cb.current = { onDone, onLeave };
+  // Строки брифинга фиксируются в момент запуска, чтобы телетайп не перепечатывал их
+  const [lines] = useState(briefing);
+  const DURATION = 4200;
 
   useEffect(() => {
     let raf = 0;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - started.current) / 2600);
-      const eased = 1 - Math.pow(1 - t, 2.2);
+      const t = Math.min(1, (now - started.current) / DURATION);
+      const eased = 1 - Math.pow(1 - t, 1.6);
       const cap = ready ? 100 : 86;
       setCount(Math.min(cap, Math.round(eased * 100)));
       if (t < 1 || !ready) raf = requestAnimationFrame(tick);
@@ -464,7 +482,7 @@ export function Preloader({ ready, onDone, onLeave, briefing }: { ready: boolean
 
   useEffect(() => {
     if (count >= 100 && ready && !leaving) {
-      const t = setTimeout(() => setLeaving(true), 450);
+      const t = setTimeout(() => setLeaving(true), 1400);
       return () => clearTimeout(t);
     }
   }, [count, ready, leaving]);
@@ -472,73 +490,56 @@ export function Preloader({ ready, onDone, onLeave, briefing }: { ready: boolean
   useEffect(() => {
     if (leaving) {
       cb.current.onLeave?.();
-      const t = setTimeout(() => cb.current.onDone(), 900);
+      const t = setTimeout(() => cb.current.onDone(), 800);
       return () => clearTimeout(t);
     }
   }, [leaving]);
 
-  const segs = 24;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') && ready) setLeaving(true);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [ready]);
+
+  const segs = 32;
   const lit = Math.round((count / 100) * segs);
   return (
     <motion.div
-      className="fixed inset-0 z-[150] bg-bg"
+      className="fixed inset-0 z-[150] bg-black"
       onClick={() => ready && setLeaving(true)}
       data-cursor="пропустить"
       initial={{ clipPath: 'inset(0% 0% 0% 0%)' }}
-      animate={leaving ? { clipPath: 'inset(50% 0% 50% 0%)' } : { clipPath: 'inset(0% 0% 0% 0%)' }}
-      transition={{ duration: 0.7, ease: QUART, delay: leaving ? 0.1 : 0 }}
+      animate={
+        leaving
+          ? { clipPath: ['inset(0% 0% 0% 0%)', 'inset(49.6% 0% 49.6% 0%)', 'inset(49.6% 50% 49.6% 50%)'] }
+          : { clipPath: 'inset(0% 0% 0% 0%)' }
+      }
+      transition={leaving ? { duration: 0.7, times: [0, 0.6, 1], ease: QUART } : { duration: 0 }}
     >
-      <div className="bg-grid absolute inset-0 opacity-60" />
-      <div className="relative flex h-full flex-col p-5 sm:p-10">
-        <div className="flex items-start justify-between gap-4 border-b border-line2 pb-3 font-mono text-[10px] tracking-[0.2em] text-mute uppercase">
-          <span>
-            <span className="mr-2 inline-block bg-err px-1.5 py-0.5 text-[9px] text-bg">CLASSIFIED</span>
-            <Scramble text="OPERATION ADMIRAL 2029 // INTEL" />
-          </span>
-          <span className="hidden sm:block">50°17′N 57°10′E // ASIA/AQTOBE</span>
-        </div>
-
-        <div className="grid flex-1 grid-cols-1 items-center gap-8 py-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-          <div>
-            <div className="label mb-3 text-cyan">▸ INTEL BRIEFING</div>
-            <SplitText text="ОПЕРАЦИЯ" as="div" className="font-display text-[clamp(44px,8vw,110px)] leading-[0.9] font-semibold tracking-[0.02em]" delay={0.1} />
-            <SplitText text="«АДМИРАЛ»" as="div" className="font-display text-[clamp(44px,8vw,110px)] leading-[0.9] font-semibold tracking-[0.02em] text-cyan" delay={0.25} />
-            <div className="mt-6 flex flex-col gap-1.5 font-mono text-[12px] leading-5 tracking-[0.06em] text-ink/85">
-              {briefing.map((l, i) => (
-                <Typewriter key={i} text={l} delay={0.5 + i * 0.35} speed={18} className="block" caret={i === briefing.length - 1} />
-              ))}
-            </div>
-          </div>
-          <motion.div
-            className="relative hidden aspect-[3/2] overflow-hidden border border-line lg:block"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 1, delay: 0.3 }}
-          >
-            <motion.div className="absolute inset-0" initial={{ scale: 2.6, x: '-6%', y: '-4%' }} animate={{ scale: 1, x: 0, y: 0 }} transition={{ duration: 2.6, ease: EXPO, delay: 0.3 }}>
-              <SatMap className="size-full" />
-            </motion.div>
-            <div className="hud-corners pointer-events-none absolute inset-2" />
-            <div className="absolute top-3 left-4 font-mono text-[10px] tracking-[0.16em] text-cyan">SAT-LINK // LIVE</div>
-            <div className="absolute right-4 bottom-3 font-mono text-[10px] tracking-[0.16em] text-mute">ZOOM ×{(1 + (100 - count) / 40).toFixed(1)}</div>
-            <motion.div className="absolute inset-x-0 h-px bg-cyan/60" animate={{ top: ['0%', '100%'] }} transition={{ duration: 2.2, repeat: Infinity, ease: 'linear' }} />
-          </motion.div>
-        </div>
-
-        <div className="flex items-end justify-between gap-6">
-          <div className="min-w-0 flex-1">
-            <div className="mb-2 flex justify-between font-mono text-[10px] tracking-[0.2em] text-mute">
-              <span className="flicker">{count < 100 ? 'LOADING' : 'READY — НАЖМИТЕ ДЛЯ ПРОДОЛЖЕНИЯ'}</span>
+      <MissionScene
+        kicker="Intel briefing"
+        code="Classified // Operation Admiral 2029"
+        title="Операция «Адмирал»"
+        subtitle="Command center"
+        lines={lines}
+        objectives={objectives}
+        sound={sound}
+        footer={
+          <div className="px-5 pb-3 sm:px-10">
+            <div className="mb-1.5 flex justify-between font-mono text-[10px] tracking-[0.2em] text-ink/55 uppercase">
+              <span className="flicker">{count < 100 || !ready ? 'Loading' : 'Ready — пробел или клик'}</span>
               <span className="num">{String(count).padStart(3, '0')}%</span>
             </div>
-            <div className="flex gap-[3px]">
+            <div className="flex gap-[2px]">
               {Array.from({ length: segs }).map((_, i) => (
-                <span key={i} className="h-2 flex-1" style={{ background: i < lit ? 'var(--color-cyan)' : 'var(--color-line2)', boxShadow: i < lit ? '0 0 8px rgb(var(--accent-rgb) / 0.5)' : 'none' }} />
+                <span key={i} className="h-1 flex-1" style={{ background: i < lit ? 'var(--color-cyan)' : 'rgb(255 255 255 / 0.08)', boxShadow: i < lit ? '0 0 8px rgb(var(--accent-rgb) / 0.5)' : 'none' }} />
               ))}
             </div>
           </div>
-        </div>
-      </div>
+        }
+      />
     </motion.div>
   );
 }
@@ -572,6 +573,8 @@ export function RouteCurtain({ phase, index, title }: { phase: 'idle' | 'cover' 
             animate={{ opacity: covering ? 1 : 0 }}
             transition={{ duration: covering ? 0.25 : 0.15, delay: covering ? 0.25 : 0 }}
           >
+            <TerrainMap className="absolute inset-0 size-full opacity-35" />
+            <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/60 to-bg/30" />
             <div className="bg-grid absolute inset-0 opacity-50" />
             <div className="absolute bottom-10 left-6 sm:bottom-14 sm:left-14">
               <div className="mb-2 font-mono text-[11px] tracking-[0.24em] text-cyan">▸ LOADING // {index}</div>
