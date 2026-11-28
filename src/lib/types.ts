@@ -278,6 +278,7 @@ export interface RecurringTemplate {
   weekdays: number[]; // 0 = вс
   enabled: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ImportRecord {
@@ -291,6 +292,7 @@ export interface ImportRecord {
   previousNotes: Record<DateKey, string | null>;
   undone: boolean;
   summary: string;
+  updatedAt?: string;
 }
 
 export interface NotificationPrefs {

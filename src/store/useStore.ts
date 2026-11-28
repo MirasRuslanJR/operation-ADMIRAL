@@ -21,7 +21,7 @@ import type {
 } from '../lib/types';
 import { idbStorage } from '../lib/storage';
 import { emptyData, normalizeData, SCHEMA_VERSION } from '../lib/data';
-import { uid } from '../lib/uid';
+import { stableUuid, uid } from '../lib/uid';
 import { isoNow, nowParts, setActiveTimezone, todayKey } from '../lib/time';
 import { createOperationSeed } from '../lib/seed';
 import { normalizeTitle, type ParsedDay } from '../lib/parser';
@@ -92,7 +92,7 @@ interface Actions {
   markNotified: (key: string) => void;
   replaceAll: (data: PersistedData) => void;
   resetAll: () => void;
-  seedIfNeeded: () => void;
+  seedIfNeeded: (salt?: string) => void;
   setDayMeta: (date: DateKey, meta: Partial<PersistedData['dayMeta'][string]>) => void;
 }
 
@@ -103,6 +103,16 @@ export interface UIState {
 export type Store = PersistedData & Actions & UIState;
 
 const MAX_ACTIVITY = 600;
+
+/** Ключ локального хранилища до перехода в облако (и в локальном режиме) */
+export const LOCAL_STATE_KEY = 'admiral-state';
+
+let autoSeed = true;
+/** В облачном режиме стартовая структура создаётся только после загрузки данных из облака */
+export function setAutoSeed(v: boolean) {
+  autoSeed = v;
+}
+
 
 function hist(type: TaskHistoryEntry['type'], from?: string, to?: string, comment?: string): TaskHistoryEntry {
   return { at: isoNow(), type, from, to, comment };
@@ -124,11 +134,11 @@ export const useStore = create<Store>()(
         set((s) => ({ activity: [entry, ...s.activity].slice(0, MAX_ACTIVITY) }));
       };
 
-      const buildTask = (input: TaskInput): Task => {
+      const buildTask = (input: TaskInput, fixedId?: string): Task => {
         const now = isoNow();
         const kind = input.kind ?? (input.required ? 'REQUIRED' : 'OPTIONAL');
         return {
-          id: uid(),
+          id: fixedId ?? uid(),
           title: input.title.trim(),
           description: input.description,
           date: input.date ?? todayKey(),
@@ -342,6 +352,7 @@ export const useStore = create<Store>()(
             previousNotes,
             undone: false,
             summary: `${created.length} задач на ${days.map((d) => d.date).join(', ')}`,
+            updatedAt: isoNow(),
           };
           set((s) => ({
             tasks: [...tasks, ...created],
@@ -367,7 +378,7 @@ export const useStore = create<Store>()(
             return {
               tasks: [...keep, ...rec.removedTasks.filter((r) => !keep.some((k) => k.id === r.id))],
               dayMeta,
-              imports: s.imports.map((r) => (r.id === importId ? { ...r, undone: true } : r)),
+              imports: s.imports.map((r) => (r.id === importId ? { ...r, undone: true, updatedAt: isoNow() } : r)),
             };
           });
           log('IMPORT_UNDONE', `Импорт отменён: ${rec.summary}`, importId);
@@ -608,8 +619,8 @@ export const useStore = create<Store>()(
         deleteWeeklyReview: (id) => set((s) => ({ weeklyReviews: s.weeklyReviews.filter((r) => r.id !== id) })),
 
         // ───────── TEMPLATES ─────────
-        addTemplate: (t) => set((s) => ({ templates: [...s.templates, { ...t, id: uid(), createdAt: isoNow() }] })),
-        updateTemplate: (id, patch) => set((s) => ({ templates: s.templates.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+        addTemplate: (t) => set((s) => ({ templates: [...s.templates, { ...t, id: uid(), createdAt: isoNow(), updatedAt: isoNow() }] })),
+        updateTemplate: (id, patch) => set((s) => ({ templates: s.templates.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: isoNow() } : t)) })),
         deleteTemplate: (id) => set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })),
         runTemplates: (date) => {
           const s = get();
@@ -620,16 +631,20 @@ export const useStore = create<Store>()(
             if (tpl.createdAt.slice(0, 10) > date) continue;
             const exists = get().tasks.some((t) => t.templateId === tpl.id && t.date === date);
             if (exists) continue;
-            const task = buildTask({
-              title: tpl.title,
-              date,
-              category: tpl.category,
-              priority: tpl.priority,
-              kind: tpl.kind,
-              estimatedMinutes: tpl.estimatedMinutes,
-              source: 'TEMPLATE',
-              templateId: tpl.id,
-            });
+            // ID зависит от шаблона и даты — разные устройства создадут одну и ту же задачу, а не дубликаты
+            const task = buildTask(
+              {
+                title: tpl.title,
+                date,
+                category: tpl.category,
+                priority: tpl.priority,
+                kind: tpl.kind,
+                estimatedMinutes: tpl.estimatedMinutes,
+                source: 'TEMPLATE',
+                templateId: tpl.id,
+              },
+              stableUuid(`tpl:${tpl.id}:${date}`),
+            );
             set((st) => ({ tasks: [...st.tasks, task] }));
             n++;
           }
@@ -661,17 +676,19 @@ export const useStore = create<Store>()(
           get().seedIfNeeded();
           log('SYSTEM', 'Все пользовательские данные удалены');
         },
-        seedIfNeeded: () => {
+        seedIfNeeded: (salt) => {
           if (get().seeded) return;
-          const goals = get().goals.length ? get().goals : createOperationSeed(isoNow());
+          const goals = get().goals.length ? get().goals : createOperationSeed(isoNow(), salt);
           set({ goals, seeded: true });
         },
         setDayMeta: (date, meta) => set((s) => ({ dayMeta: { ...s.dayMeta, [date]: { ...s.dayMeta[date], ...meta } } })),
       };
     },
     {
-      name: 'admiral-state',
+      name: LOCAL_STATE_KEY,
       version: SCHEMA_VERSION,
+      // Загрузка кэша управляется вручную (sync/session.ts): у каждого пользователя свой кэш
+      skipHydration: true,
       storage: createJSONStorage(() => idbStorage),
       partialize: (s): PersistedData => ({
         tasks: s.tasks,
@@ -696,7 +713,7 @@ export const useStore = create<Store>()(
       onRehydrateStorage: () => (state) => {
         if (state) setActiveTimezone(state.settings.timezone);
         useStore.setState({ hydrated: true });
-        useStore.getState().seedIfNeeded();
+        if (autoSeed) useStore.getState().seedIfNeeded();
       },
     },
   ),

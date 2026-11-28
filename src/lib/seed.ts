@@ -1,5 +1,5 @@
 import type { Goal, TaskCategory } from './types';
-import { uid } from './uid';
+import { stableUuid, uid } from './uid';
 
 // Начальная структура OPERATION ADMIRAL 2029.
 // Это долгосрочные ориентиры: прогресс по ним не выдумывается —
@@ -88,8 +88,10 @@ const PHASES: PhaseSeed[] = [
   },
 ];
 
-export function createOperationSeed(now: string): Goal[] {
+export function createOperationSeed(now: string, salt?: string): Goal[] {
   const goals: Goal[] = [];
+  // При облачной синхронизации ID стабильны для пользователя: два устройства создадут одни и те же записи
+  const id = (path: string) => (salt ? stableUuid(`seed:${salt}:${path}`) : uid());
   const base = {
     priority: 'HIGH' as const,
     manualProgress: null,
@@ -98,7 +100,7 @@ export function createOperationSeed(now: string): Goal[] {
     createdAt: now,
     updatedAt: now,
   };
-  const opId = uid();
+  const opId = id('OP');
   goals.push({
     ...base,
     id: opId,
@@ -113,7 +115,7 @@ export function createOperationSeed(now: string): Goal[] {
     priority: 'CRITICAL',
   });
   PHASES.forEach((p, pi) => {
-    const phaseId = uid();
+    const phaseId = id(`P${pi}`);
     goals.push({
       ...base,
       id: phaseId,
@@ -129,7 +131,7 @@ export function createOperationSeed(now: string): Goal[] {
     p.goals.forEach(([title, category, criterion], gi) => {
       goals.push({
         ...base,
-        id: uid(),
+        id: id(`P${pi}G${gi}`),
         parentId: phaseId,
         level: 'GOAL',
         order: gi,

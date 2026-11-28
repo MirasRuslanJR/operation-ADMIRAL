@@ -11,6 +11,9 @@ import { buildBackup, downloadFile, parseBackup, tasksToCsv } from '../lib/data'
 import { storageBackend } from '../lib/storage';
 import { requestNotificationPermission } from '../lib/notify';
 import { fmtIso } from '../lib/time';
+import { useSync } from '../sync/status';
+import { signOut, syncNow, useAuth } from '../sync/session';
+import { Cloud, LogOut, RefreshCw } from 'lucide-react';
 
 export default function SettingsPage() {
   const now = useMinute();
@@ -32,6 +35,11 @@ export default function SettingsPage() {
     navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(null));
   }, []);
 
+  const syncMode = useSync((s) => s.mode);
+  const syncStatus = useSync((s) => s.status);
+  const lastSyncedAt = useSync((s) => s.lastSyncedAt);
+  const pendingOps = useSync((s) => s.pending);
+  const email = useAuth((s) => s.email);
   const set = (patch: Partial<AppSettings>) => updateSettings(patch);
   const setN = (patch: Partial<NotificationPrefs>) => updateSettings({ notifications: { ...settings.notifications, ...patch } });
 
@@ -53,7 +61,7 @@ export default function SettingsPage() {
       const data = parseBackup(text);
       const ok = await confirmAction({
         title: 'Восстановить данные из копии?',
-        body: `В файле: задач ${data.tasks.length}, целей ${data.goals.length}, проектов ${data.projects.length}, привычек ${data.habits.length}.\nТекущие данные будут заменены. Перед заменой будет автоматически скачана копия текущих данных.`,
+        body: `В файле: задач ${data.tasks.length}, целей ${data.goals.length}, проектов ${data.projects.length}, привычек ${data.habits.length}.\nТекущие данные будут заменены. Перед заменой будет автоматически скачана копия текущих данных.${syncMode === 'cloud' ? '\nВ облаке записи, изменённые позже даты резервной копии, сохранят более новую версию.' : ''}`,
         confirmLabel: 'Восстановить',
         danger: true,
       });
@@ -71,7 +79,10 @@ export default function SettingsPage() {
   const wipe = async () => {
     const ok = await confirmAction({
       title: 'Удалить все данные?',
-      body: 'Будут удалены все задачи, цели, проекты, привычки, сессии, отчёты и история. Действие необратимо. Рекомендуется сначала сохранить резервную копию.',
+      body:
+        syncMode === 'cloud'
+          ? 'Будут удалены все задачи, цели, проекты, привычки, отчёты и настройки — в облаке и на всех устройствах. Рекомендуется сначала сохранить резервную копию.'
+          : 'Будут удалены все задачи, цели, проекты, привычки, сессии, отчёты и история. Действие необратимо. Рекомендуется сначала сохранить резервную копию.',
       confirmLabel: 'Удалить всё',
       danger: true,
       typeToConfirm: 'УДАЛИТЬ',
@@ -238,17 +249,73 @@ export default function SettingsPage() {
           </div>
         </Panel>
 
+        <Panel className="lg:col-span-2" delay={0.14}>
+          <PanelHeader code="05" title="Аккаунт и синхронизация" />
+          <div className="flex flex-col gap-4 px-4 pb-5 sm:px-5 md:flex-row md:items-center md:justify-between">
+            {syncMode === 'cloud' ? (
+              <>
+                <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:grid-cols-4">
+                  <div>
+                    <div className="label">Аккаунт</div>
+                    <div className="truncate">{email ?? '—'}</div>
+                  </div>
+                  <div>
+                    <div className="label">Статус</div>
+                    <div className="font-mono text-xs tracking-[0.1em]">{syncStatus.toUpperCase()}</div>
+                  </div>
+                  <div>
+                    <div className="label">Синхронизация</div>
+                    <div className="num">{lastSyncedAt ? fmtIso(lastSyncedAt) : '—'}</div>
+                  </div>
+                  <div>
+                    <div className="label">В очереди</div>
+                    <div className="num">{pendingOps}</div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button icon={<RefreshCw className="size-4" />} onClick={async () => toast({ title: (await syncNow()) ? 'Синхронизировано' : 'Синхронизация не завершена', tone: 'info' })}>
+                    Синхронизировать
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    icon={<LogOut className="size-4" />}
+                    onClick={async () => {
+                      const wipe = await confirmAction({
+                        title: 'Выйти из аккаунта?',
+                        body: pendingOps
+                          ? `${pendingOps} изменений ещё не отправлены — они останутся на устройстве и уйдут при следующем входе.`
+                          : 'Данные хранятся в облаке. Можно также удалить их копию с этого устройства.',
+                        confirmLabel: pendingOps ? 'Выйти' : 'Выйти и очистить устройство',
+                        cancelLabel: 'Отмена',
+                      });
+                      if (wipe) await signOut({ wipeDevice: pendingOps === 0 });
+                    }}
+                  >
+                    Выйти
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-start gap-3 text-sm text-mute">
+                <Cloud className="mt-0.5 size-4 shrink-0" />
+                Локальный режим: облако не настроено, данные хранятся только в этом браузере. Настройка синхронизации описана в SUPABASE.md.
+              </div>
+            )}
+          </div>
+        </Panel>
+
         <Panel className="lg:col-span-2" delay={0.16}>
-          <PanelHeader code="05" title="Данные" />
+          <PanelHeader code="06" title="Данные" />
           <div className="grid grid-cols-1 gap-5 px-4 pb-5 sm:px-5 md:grid-cols-3">
             <DataBlock icon={<Database className="size-4" />} title="Хранилище">
               <p className="num text-sm text-mute">
+                {syncMode === 'cloud' ? 'Supabase PostgreSQL · кэш: ' : ''}
                 {storageBackend()} · {persisted == null ? 'статус неизвестен' : persisted ? 'защищено от очистки' : 'браузер может очистить при нехватке места'}
               </p>
               <p className="num text-xs text-dim">
                 задач {counts.tasks} · целей {counts.goals} · проектов {counts.projects} · привычек {counts.habits} · сессий {counts.sessions} · отчётов {counts.reviews}
               </p>
-              <p className="text-xs text-dim">Данные хранятся только в этом браузере на этом устройстве.</p>
+              <p className="text-xs text-dim">{syncMode === 'cloud' ? 'Основная копия — в облаке; на устройстве хранится кэш для работы офлайн.' : 'Данные хранятся только в этом браузере на этом устройстве.'}</p>
             </DataBlock>
             <DataBlock icon={<FileJson className="size-4" />} title="Резервная копия">
               <p className="text-xs text-dim">Последняя: {lastBackup ? fmtIso(lastBackup) : 'не создавалась'}</p>

@@ -5,6 +5,9 @@ import { diffDays, nowParts, fmtDate } from './lib/time';
 import { isOpen } from './lib/stats';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop } from './components/fx/scroll';
 import { NAV } from './components/layout/nav';
+import { ConnectingScreen, LoginScreen, MisconfiguredScreen, RecoveryScreen } from './components/auth/AuthScreens';
+import { MigrationWizard, SyncPanel } from './components/sync/SyncUI';
+import { useAuth } from './sync/session';
 import { Background, MobileNav, PageTransition, Sidebar, TopBar } from './components/layout/Shell';
 import { Toasts, ConfirmDialog, EventEditor, SearchPalette } from './components/Overlays';
 import { TaskEditor } from './components/tasks/TaskEditor';
@@ -57,6 +60,7 @@ const TITLES: Record<string, string> = {
 
 export default function App() {
   const { route } = useRoute();
+  const authStatus = useAuth((s) => s.status);
   const hydrated = useStore((s) => s.hydrated);
   const theme = useStore((s) => s.settings.theme);
   const reduced = useReducedMotion();
@@ -165,6 +169,20 @@ export default function App() {
   const [lifting, setLifting] = useState(false);
   const showApp = hydrated && (!booting || lifting);
 
+  // Облачный режим: без входа интерфейс и данные недоступны
+  if (authStatus !== 'signedIn') {
+    return (
+      <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
+        <Background />
+        {authStatus === 'loading' ? <ConnectingScreen /> : authStatus === 'recovery' ? <RecoveryScreen /> : authStatus === 'misconfigured' ? <MisconfiguredScreen /> : <LoginScreen />}
+        <Toasts />
+        <ConfirmDialog />
+        <Grain />
+        <Cursor />
+      </MotionConfig>
+    );
+  }
+
   if (!hydrated && !booting) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-bg">
@@ -192,6 +210,8 @@ export default function App() {
           <ConfirmDialog />
           <Toasts />
           <NotificationCenter />
+          <SyncPanel />
+          <MigrationWizard />
           <RouteCurtain phase={phase} index={`${String(navIndex + 1).padStart(2, '0')} / ${String(NAV.length).padStart(2, '0')}`} title={navItem?.label ?? ''} />
         </>
       )}
