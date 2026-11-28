@@ -44,8 +44,9 @@ export function Panel({
 
 export function PanelHeader({ code, title, right, className }: { code?: string; title: ReactNode; right?: ReactNode; className?: string }) {
   return (
-    <header className={cx('relative flex items-center justify-between gap-4 px-4 pt-4 pb-3 sm:px-5', className)}>
-      <span className="absolute top-4 left-0 h-5 w-[3px] bg-cyan" />
+    <header className={cx('relative mb-3 flex items-center justify-between gap-4 border-b border-line2 bg-gradient-to-r from-white/[0.045] via-white/[0.01] to-transparent px-4 py-3 sm:px-5', className)}>
+      <span className="absolute inset-y-0 left-0 w-[3px] bg-cyan shadow-[0_0_12px_rgb(var(--accent-rgb)/0.6)]" />
+      <span className="pointer-events-none absolute top-0 right-0 h-full w-24 stripes opacity-40 [mask-image:linear-gradient(90deg,transparent,black)]" />
       <div className="flex min-w-0 items-center gap-3">
         {code && <Scramble text={`[${code}]`} className="label text-cyan" />}
         {typeof title === 'string' ? (
@@ -422,7 +423,7 @@ export function Modal({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6" data-lenis-prevent>
+        <div className="fixed inset-0 z-[85] flex items-end justify-center sm:items-center sm:p-6" data-lenis-prevent>
           <motion.div
             className="absolute inset-0 bg-[#020302]/75 backdrop-blur-sm"
             initial={{ opacity: 0 }}

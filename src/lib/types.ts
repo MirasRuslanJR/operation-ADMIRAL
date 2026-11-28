@@ -321,6 +321,10 @@ export interface AppSettings {
   notifications: NotificationPrefs;
   operationStart: DateKey;
   operationEnd: DateKey;
+  /** Позывной для брифингов */
+  callsign: string;
+  /** Звуки интерфейса */
+  sounds: boolean;
 }
 
 export interface DayPlanMeta {

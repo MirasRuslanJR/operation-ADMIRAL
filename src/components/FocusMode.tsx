@@ -12,6 +12,14 @@ import { isOpen, sortTasks } from '../lib/stats';
 import { notify } from '../lib/notify';
 import { lockScroll, unlockScroll } from './fx/scroll';
 import { SplitText } from './fx';
+import { MissionIntro } from './fx/MissionIntro';
+import { briefingLines, dayNumber } from '../lib/briefing';
+import { sfx } from '../lib/sfx';
+import { todayKey } from '../lib/time';
+import type { ActiveFocus } from '../lib/types';
+
+type FocusConfig = Omit<ActiveFocus, 'phase' | 'accumulated' | 'runningSince' | 'workBanked' | 'startedAt'>;
+type FocusResult = { session: FocusSession | null; taskId?: string; title?: string; category: TaskCategory; mode: Mode };
 
 const PRESETS: { mode: Mode; work: number; brk: number; label: string }[] = [
   { mode: '25/5', work: 25, brk: 5, label: '25 / 5' },
@@ -25,6 +33,12 @@ export function FocusMode() {
   const preset = useUI((s) => s.focusPreset);
   const close = useUI((s) => s.closeFocus);
   const active = useStore((s) => s.activeFocus);
+  const settings = useStore((s) => s.settings);
+  const sessions = useStore((s) => s.focusSessions);
+  const startFocus = useStore((s) => s.startFocus);
+  const [intro, setIntro] = useState<(FocusConfig & { lines: string[]; objectives: string[]; code: string }) | null>(null);
+  const [introOpen, setIntroOpen] = useState(false);
+  const [result, setResult] = useState<FocusResult | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -32,7 +46,14 @@ export function FocusMode() {
     return () => unlockScroll();
   }, [open]);
 
+  useEffect(() => {
+    if (!open) setResult(null);
+  }, [open]);
+
+  const sessionNo = sessions.filter((x) => x.date === todayKey()).length + 1;
+
   return (
+    <>
     <AnimatePresence>
       {open && (
         <motion.div
@@ -59,19 +80,58 @@ export function FocusMode() {
               </button>
             </div>
             <div className="flex flex-1 flex-col items-center justify-center py-8">
-              {active ? <ActiveView /> : <SetupView presetTaskId={preset?.taskId} />}
+              {result ? (
+                <Debrief result={result} />
+              ) : active ? (
+                <ActiveView onFinished={setResult} />
+              ) : (
+                <SetupView
+                  presetTaskId={preset?.taskId}
+                  onStart={(cfg) => {
+                    setIntro({
+                      ...cfg,
+                      lines: briefingLines(settings),
+                      code: `Операция ${String(dayNumber(settings)).padStart(3, '0')} · сессия ${String(sessionNo).padStart(2, '0')}`,
+                      objectives: [
+                        cfg.taskTitle ? `Выполнить: ${cfg.taskTitle}` : `Работать: ${CATEGORY_META[cfg.category].ru}`,
+                        cfg.workMinutes ? `Удержать фокус ${cfg.workMinutes} минут` : 'Работать до команды FINISH',
+                        'Телефон и уведомления — в сторону',
+                        ...(cfg.breakMinutes ? [`Перерыв ${cfg.breakMinutes} минут после интервала`] : []),
+                      ],
+                    });
+                    setIntroOpen(true);
+                  }}
+                />
+              )}
             </div>
           </div>
         </motion.div>
       )}
     </AnimatePresence>
+      {intro && (
+        <MissionIntro
+          open={introOpen}
+          sound={settings.sounds}
+          kicker="Focus operation"
+          code={intro.code}
+          title={intro.taskTitle ?? 'Свободная работа'}
+          subtitle={CATEGORY_META[intro.category].label}
+          lines={intro.lines}
+          objectives={intro.objectives}
+          onDone={() => {
+            const { lines: _l, objectives: _o, code: _c, ...cfg } = intro;
+            startFocus(cfg);
+            setIntroOpen(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 
-function SetupView({ presetTaskId }: { presetTaskId?: string }) {
+function SetupView({ presetTaskId, onStart }: { presetTaskId?: string; onStart: (cfg: FocusConfig) => void }) {
   const tasks = useStore((s) => s.tasks);
   const settings = useStore((s) => s.settings);
-  const startFocus = useStore((s) => s.startFocus);
   const open = useMemo(() => tasks.filter((t) => isOpen(t)).sort(sortTasks), [tasks]);
   const [taskId, setTaskId] = useState(presetTaskId ?? '');
   const [mode, setMode] = useState<Mode>('45/10');
@@ -95,7 +155,7 @@ function SetupView({ presetTaskId }: { presetTaskId?: string }) {
   const start = () => {
     const isFree = mode === 'FREE';
     const isCustom = !isFree && !PRESETS.some((p) => p.mode === mode && p.work === work && p.brk === brk);
-    startFocus({
+    onStart({
       taskId: task?.id,
       taskTitle: task?.title,
       category: task?.category ?? category,
@@ -166,13 +226,12 @@ function SetupView({ presetTaskId }: { presetTaskId?: string }) {
   );
 }
 
-function ActiveView() {
+function ActiveView({ onFinished }: { onFinished: (r: FocusResult) => void }) {
   const f = useStore((s) => s.activeFocus)!;
-  const { pauseFocus, resumeFocus, startBreak, finishFocus, cancelFocus, nextCycle, setStatus } = useStore.getState();
+  const { pauseFocus, resumeFocus, startBreak, finishFocus, cancelFocus, nextCycle } = useStore.getState();
   const task = useStore((s) => (f.taskId ? s.tasks.find((t) => t.id === f.taskId) : undefined));
   const now = useNow();
   const reduced = useReducedMotion();
-  const [result, setResult] = useState<{ session: FocusSession | null; taskId?: string; title?: string } | null>(null);
   const notifiedPhase = useRef<string>('');
 
   const elapsed = getFocusElapsed(f, now.epoch);
@@ -194,40 +253,6 @@ function ActiveView() {
     if (f.phase === 'WORK') notify('Рабочий интервал завершён', f.breakMinutes ? `Время перерыва: ${f.breakMinutes} мин.` : 'Можно завершить сессию.');
     else notify('Перерыв окончен', 'Можно начать следующий интервал.');
   }, [reached, f, pauseFocus]);
-
-  if (result) {
-    return (
-      <motion.div className="panel w-full max-w-md p-6 text-center" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4, ease: EASE }}>
-        <CheckCircle2 className="mx-auto size-10 text-ok" />
-        <div className="label mt-4 text-ok">SESSION LOGGED</div>
-        <div className="num mt-2 text-3xl">{result.session ? fmtMinutes(Math.round(result.session.workSeconds / 60)) : '< 1 мин'}</div>
-        <p className="mt-2 text-sm text-mute">{result.session ? 'Время сохранено в статистике.' : 'Сессия короче 30 секунд не сохраняется.'}</p>
-        {result.taskId && (
-          <div className="mt-6 rounded-lg border border-line2 p-4">
-            <p className="text-sm">Отметить задачу «{result.title}» выполненной?</p>
-            <div className="mt-3 flex justify-center gap-2">
-              <Button
-                variant="success"
-                onClick={() => {
-                  setStatus(result.taskId!, 'COMPLETED');
-                  toast({ title: 'Задача выполнена', body: result.title, tone: 'success' });
-                  useUI.getState().closeFocus();
-                }}
-              >
-                Да, выполнена
-              </Button>
-              <Button onClick={() => useUI.getState().closeFocus()}>Нет, продолжу позже</Button>
-            </div>
-          </div>
-        )}
-        {!result.taskId && (
-          <Button className="mt-6" onClick={() => useUI.getState().closeFocus()}>
-            Закрыть
-          </Button>
-        )}
-      </motion.div>
-    );
-  }
 
   const size = 300;
   const r = 130;
@@ -331,8 +356,9 @@ function ActiveView() {
           onClick={() => {
             const taskId = f.taskId;
             const title = task?.title ?? f.taskTitle;
+            const info = { category: f.category, mode: f.mode };
             const session = finishFocus();
-            setResult({ session, taskId: taskId && task && task.status !== 'COMPLETED' ? taskId : undefined, title });
+            onFinished({ session, taskId: taskId && task && task.status !== 'COMPLETED' ? taskId : undefined, title, ...info });
           }}
         >
           Finish
@@ -355,5 +381,75 @@ function ActiveView() {
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Итоги сессии в стиле экрана завершения миссии */
+function Debrief({ result }: { result: FocusResult }) {
+  const setStatus = useStore((s) => s.setStatus);
+  const sounds = useStore((s) => s.settings.sounds);
+  const minutes = result.session ? Math.round(result.session.workSeconds / 60) : 0;
+  const ok = !!result.session;
+  useEffect(() => {
+    if (ok && sounds) sfx.objective();
+  }, [ok, sounds]);
+  const close = () => useUI.getState().closeFocus();
+  const rows: [string, string][] = [
+    ['Время в фокусе', ok ? fmtMinutes(minutes) : '< 30 сек'],
+    ['Режим', result.mode === 'FREE' ? 'Свободный' : result.mode === 'CUSTOM' ? 'Свой' : result.mode],
+    ['Направление', CATEGORY_META[result.category].ru],
+    ['Задача', result.title ?? '—'],
+  ];
+  return (
+    <motion.div className="w-full max-w-xl" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
+      <div className="label text-center text-cyan">▸ Mission debrief</div>
+      <motion.h1
+        className="mt-3 text-center text-[clamp(44px,9vw,96px)] leading-[0.9] font-semibold tracking-[0.04em] uppercase"
+        style={{ color: ok ? 'var(--color-ink)' : 'var(--color-warn)', textShadow: '0 0 30px rgb(var(--accent-rgb) / 0.35)' }}
+        initial={{ opacity: 0, letterSpacing: '0.4em', filter: 'blur(8px)' }}
+        animate={{ opacity: 1, letterSpacing: '0.04em', filter: 'blur(0px)' }}
+        transition={{ duration: 1, ease: EASE }}
+      >
+        {ok ? 'Сессия завершена' : 'Сессия не засчитана'}
+      </motion.h1>
+      <p className="mt-2 text-center text-sm text-mute">{ok ? 'Время сохранено в статистике.' : 'Сессии короче 30 секунд не сохраняются.'}</p>
+      <div className="panel mt-8 divide-y divide-line2">
+        {rows.map(([k, v], i) => (
+          <motion.div
+            key={k}
+            className="flex items-center justify-between gap-6 px-5 py-3"
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.5 + i * 0.18, duration: 0.4, ease: EASE }}
+          >
+            <span className="label">{k}</span>
+            <span className="font-display truncate text-right text-[20px] tracking-[0.04em]">{v}</span>
+          </motion.div>
+        ))}
+      </div>
+      <motion.div className="mt-6 flex flex-col items-center gap-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.3 }}>
+        {result.taskId ? (
+          <>
+            <p className="text-sm">Отметить задачу «{result.title}» выполненной?</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                variant="success"
+                icon={<CheckCircle2 className="size-4" />}
+                onClick={() => {
+                  setStatus(result.taskId!, 'COMPLETED');
+                  toast({ title: 'Задача выполнена', body: result.title, tone: 'success' });
+                  close();
+                }}
+              >
+                Да, выполнена
+              </Button>
+              <Button onClick={close}>Нет, продолжу позже</Button>
+            </div>
+          </>
+        ) : (
+          <Button onClick={close}>Закрыть</Button>
+        )}
+      </motion.div>
+    </motion.div>
   );
 }

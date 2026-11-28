@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowDownToLine, CalendarClock, ChevronLeft, ChevronRight, ClipboardPaste, FileText, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowDownToLine, CalendarClock, ChevronLeft, ChevronRight, ClipboardPaste, FileText, Plus, ShieldCheck, Crosshair } from 'lucide-react';
+import { MissionIntro } from '../components/fx/MissionIntro';
+import { briefingLines, dayNumber } from '../lib/briefing';
 import { useStore } from '../store/useStore';
 import { useUI, toast } from '../store/ui';
 import { navigate, useMinute, useRoute } from '../hooks';
@@ -40,6 +42,28 @@ export default function Today() {
   const dueHabits = habits.filter((h) => habitDue(h, date));
   const pct = st.requiredTotal ? (st.requiredDone / st.requiredTotal) * 100 : null;
 
+  // Брифинг дня: интро со списком обязательных задач — автоматически один раз в день
+  const settings = useStore((s) => s.settings);
+  const [briefing, setBriefing] = useState<{ lines: string[]; objectives: string[] } | null>(null);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const openBriefing = () => {
+    setBriefing({ lines: briefingLines(settings), objectives: required.filter((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED').map((t) => t.title) });
+    setBriefOpen(true);
+  };
+  useEffect(() => {
+    if (!isToday || !required.some((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED')) return;
+    const key = `admiral.briefing.${date}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch {
+      return;
+    }
+    const t = window.setTimeout(openBriefing, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isToday, date, required.length]);
+
   const [quick, setQuick] = useState('');
   const [quickKind, setQuickKind] = useState<TaskKind>('REQUIRED');
   const [note, setNote] = useState(review?.note ?? '');
@@ -54,6 +78,19 @@ export default function Today() {
 
   return (
     <div>
+      {briefing && (
+        <MissionIntro
+          open={briefOpen}
+          onDone={() => setBriefOpen(false)}
+          sound={settings.sounds}
+          kicker="Daily orders"
+          code={`Операция ${String(dayNumber(settings)).padStart(3, '0')} · приказы дня`}
+          title={`День ${String(dayNumber(settings)).padStart(3, '0')}`}
+          subtitle={`${fmtWeekday(now.date)}, ${fmtDate(now.date, 'd MMMM')}`}
+          lines={briefing.lines}
+          objectives={briefing.objectives.length ? briefing.objectives : ['Все обязательные задачи выполнены']}
+        />
+      )}
       <PageHeader
         code="02 · TODAY"
         title="Today's Orders"
@@ -75,6 +112,11 @@ export default function Today() {
               </button>
             </div>
             {!isToday && <Button onClick={() => setDate(now.date)}>Сегодня</Button>}
+            {isToday && required.length > 0 && (
+              <Button icon={<Crosshair className="size-4" />} onClick={openBriefing}>
+                Брифинг
+              </Button>
+            )}
             <Button icon={<ClipboardPaste className="size-4" />} onClick={() => navigate('import')}>
               Импорт
             </Button>

@@ -222,6 +222,8 @@ export class SyncEngine {
   private flushing: Promise<boolean> | null = null;
   private seq = 0;
   private tick = 0;
+  /** Время последней локальной правки настроек: более старые облачные версии игнорируются */
+  private settingsLocalAt = 0;
   private kv: KV;
   private listeners: [string, EventListener][] = [];
 
@@ -334,6 +336,7 @@ export class SyncEngine {
     for (const op of ops) {
       const k = `${op.table}:${op.key}`;
       this.outbox.set(k, { ...op, seq: ++this.seq, attempts: 0 });
+      if (op.table === 'user_settings') this.settingsLocalAt = Math.max(this.settingsLocalAt, Date.parse(String(op.row.updated_at)) || 0);
     }
     this.saveOutbox();
     this.scheduleFlush(this.o.debounceMs ?? 700);
@@ -548,6 +551,8 @@ export class SyncEngine {
     if (table === 'user_settings') {
       const row = rows[rows.length - 1];
       if (row.deleted_at || pending.has(SETTINGS_KEY)) return;
+      // Запоздавшее эхо собственной старой записи не должно откатывать более новые настройки
+      if ((Date.parse(String(row.updated_at)) || 0) < this.settingsLocalAt) return;
       const s = rowToSettings(row);
       this.applying = true;
       try {

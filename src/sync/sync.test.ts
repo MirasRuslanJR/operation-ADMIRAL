@@ -244,6 +244,16 @@ describe('network & conflicts', () => {
     expect(laptop.store.getState().tasks).toHaveLength(0);
   });
 
+  it('запоздавшее эхо старых настроек не откатывает новые', async () => {
+    const server = new FakeServer();
+    const a = await device(server);
+    a.store.getState().updateSettings({ timeFormat: '12h' });
+    await a.engine.flush();
+    const stale = { ...server.rows('user_settings')[0], settings: { ...a.store.getState().settings, timeFormat: '24h' }, updated_at: '2020-01-01T00:00:00.000Z' };
+    a.engine.applyRows('user_settings', [stale]);
+    expect(a.store.getState().settings.timeFormat).toBe('12h');
+  });
+
   it('битая ссылка на цель не блокирует синхронизацию', async () => {
     const server = new FakeServer();
     const a = await device(server);
