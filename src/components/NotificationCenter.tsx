@@ -5,17 +5,20 @@ import { notify } from '../lib/notify';
 import { addDaysKey, weekEndKey, weekStartKey } from '../lib/time';
 import { isOpen } from '../lib/stats';
 import { EVENT_META } from '../lib/meta';
+import { useSync } from '../sync/status';
 
 /** Минутный планировщик локальных напоминаний. Каждое напоминание показывается один раз. */
 export function NotificationCenter() {
   const now = useMinute();
   const hydrated = useStore((s) => s.hydrated);
+  const ready = useSync((s) => s.ready);
 
   // Шаблоны задач, которые пользователь сам включил — создаются только на текущий день
+  // и только после загрузки данных из облака (чтобы не создать дубликаты)
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !ready) return;
     useStore.getState().runTemplates(now.date);
-  }, [hydrated, now.date]);
+  }, [hydrated, ready, now.date]);
 
   useEffect(() => {
     if (!hydrated) return;

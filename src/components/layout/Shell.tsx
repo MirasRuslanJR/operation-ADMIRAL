@@ -7,6 +7,7 @@ import { useStore, getFocusElapsed } from '../../store/useStore';
 import { useUI } from '../../store/ui';
 import { EASE, cx } from '../ui';
 import { Scramble } from '../fx';
+import { SyncIndicator } from '../sync/SyncUI';
 import { dayStats } from '../../lib/stats';
 import { fmtDate, fmtDuration, fmtTime, fmtWeekday } from '../../lib/time';
 
@@ -237,6 +238,7 @@ export function TopBar() {
               <span className="num text-sm">{fmtDuration(focusSec)}</span>
             </button>
           )}
+          <SyncIndicator />
           <button onClick={() => setSearchOpen(true)} className="flex size-9 items-center justify-center rounded-lg border border-line2 text-mute hover:border-line hover:text-ink" aria-label="Поиск" title="Поиск (Ctrl+K)">
             <Search className="size-4" />
           </button>
