@@ -21,9 +21,9 @@ function rand(seed: number) {
 }
 
 /** Процедурный «спутниковый снимок» местности вокруг цели (центр 800×500) */
-export function TerrainMap({ className }: { className?: string }) {
+export function TerrainMap({ className, seed = 1987 }: { className?: string; seed?: number }) {
   const geo = useMemo(() => {
-    const r = rand(1987);
+    const r = rand(seed);
     const contours: string[] = [];
     const hills: [number, number, number][] = [];
     for (let i = 0; i < 14; i++) hills.push([r() * 1600, r() * 1000, 40 + r() * 90]);
@@ -57,7 +57,7 @@ export function TerrainMap({ className }: { className?: string }) {
         blocks.push({ x: 800 + gx * 22 + r() * 4, y: 500 + gy * 22 + r() * 4, w: 12 + r() * 6, h: 12 + r() * 6 });
       }
     return { contours, fields, blocks };
-  }, []);
+  }, [seed]);
 
   return (
     <svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden>
@@ -332,18 +332,11 @@ export function MissionScene({ kicker, code, title, subtitle, lines, objectives 
   );
 }
 
-/** Полноэкранное интро миссии поверх приложения. Пропуск: клик, пробел, Enter, Esc. */
-export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionSceneProps & { open: boolean; onDone: () => void; holdMs?: number }) {
-  const reduced = useReducedMotion();
+/** Общая обёртка полноэкранной заставки: блокировка прокрутки, автозакрытие, пропуск, выход «выключением экрана» */
+export function CinemaOverlay({ open, onDone, autoMs, children, z = 160 }: { open: boolean; onDone: () => void; autoMs: number; children: ReactNode; z?: number }) {
   const done = useRef(onDone);
   done.current = onDone;
-
-  const autoMs = useMemo(() => {
-    if (holdMs) return holdMs;
-    if (reduced) return 1600;
-    const typing = scene.lines.reduce((a, l) => a + l.length * 26 + 150, 0);
-    return Math.max(5200, 900 + typing + (scene.objectives?.length ? 1400 + scene.objectives.length * 180 : 0) + 1000);
-  }, [holdMs, reduced, scene.lines, scene.objectives]);
+  const skip = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!open) return;
@@ -354,6 +347,7 @@ export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionScenePro
       finished = true;
       done.current();
     };
+    skip.current = finish;
     const t = window.setTimeout(finish, autoMs);
     const key = (e: KeyboardEvent) => {
       if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') {
@@ -362,7 +356,6 @@ export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionScenePro
       }
     };
     window.addEventListener('keydown', key);
-    (window as unknown as { __admiralSkipIntro?: () => void }).__admiralSkipIntro = finish;
     return () => {
       window.clearTimeout(t);
       window.removeEventListener('keydown', key);
@@ -374,9 +367,10 @@ export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionScenePro
     <AnimatePresence>
       {open && (
         <motion.div
-          key="mission-intro"
-          className="fixed inset-0 z-[160] cursor-pointer"
-          onClick={() => (window as unknown as { __admiralSkipIntro?: () => void }).__admiralSkipIntro?.()}
+          key="cinema"
+          className="fixed inset-0 cursor-pointer"
+          style={{ zIndex: z }}
+          onClick={() => skip.current()}
           data-cursor="пропустить"
           data-lenis-prevent
           initial={{ opacity: 0 }}
@@ -384,9 +378,199 @@ export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionScenePro
           exit={{ clipPath: ['inset(0% 0% 0% 0%)', 'inset(49.6% 0% 49.6% 0%)', 'inset(49.6% 50% 49.6% 50%)'], transition: { duration: 0.65, times: [0, 0.6, 1], ease: QUART } }}
           transition={{ duration: 0.25 }}
         >
-          <MissionScene skipHint="Пробел / клик — пропустить" {...scene} />
+          {children}
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** Полноэкранное интро миссии поверх приложения. Пропуск: клик, пробел, Enter, Esc. */
+export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionSceneProps & { open: boolean; onDone: () => void; holdMs?: number }) {
+  const reduced = useReducedMotion();
+  const autoMs = useMemo(() => {
+    if (holdMs) return holdMs;
+    if (reduced) return 1600;
+    const typing = scene.lines.reduce((a, l) => a + l.length * 26 + 150, 0);
+    return Math.max(5200, 900 + typing + (scene.objectives?.length ? 1400 + scene.objectives.length * 180 : 0) + 1000);
+  }, [holdMs, reduced, scene.lines, scene.objectives]);
+  return (
+    <CinemaOverlay open={open} onDone={onDone} autoMs={autoMs}>
+      <MissionScene skipHint="Пробел / клик — пропустить" {...scene} />
+    </CinemaOverlay>
+  );
+}
+
+// ───────── Дебрифинг: «миссия выполнена» ─────────
+
+const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#/<>_';
+function Decrypt({ text, delay, className }: { text: string; delay: number; className?: string }) {
+  const reduced = useReducedMotion();
+  const [out, setOut] = useState(reduced ? text : text.replace(/\S/g, '·'));
+  useEffect(() => {
+    if (reduced) return setOut(text);
+    let raf = 0;
+    const t = window.setTimeout(() => {
+      const start = performance.now();
+      const tick = (now: number) => {
+        const p = Math.min(1, (now - start) / 600);
+        const n = Math.floor(p * text.length);
+        let r = '';
+        for (let i = 0; i < text.length; i++) r += i < n || text[i] === ' ' ? text[i] : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        setOut(r);
+        if (p < 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }, delay * 1000);
+    return () => {
+      window.clearTimeout(t);
+      cancelAnimationFrame(raf);
+    };
+  }, [text, delay, reduced]);
+  return (
+    <span className={className} aria-label={text}>
+      <span aria-hidden>{out}</span>
+    </span>
+  );
+}
+
+export interface DebriefSceneProps {
+  kicker: string;
+  title: string;
+  subtitle?: string;
+  tone?: 'ok' | 'warn';
+  stats: [string, string][];
+  objectives?: { text: string; done: boolean }[];
+  sound?: boolean;
+  seed?: number;
+}
+
+export function DebriefScene({ kicker, title, subtitle, tone = 'ok', stats, objectives = [], sound = true, seed = 4242 }: DebriefSceneProps) {
+  const reduced = useReducedMotion();
+  const color = tone === 'warn' ? 'var(--color-warn)' : 'var(--color-cyan)';
+  const statsStart = 1.1;
+  const objStart = statsStart + stats.length * 0.22 + 0.2;
+  useEffect(() => {
+    if (!sound) return;
+    sfx.title();
+    if (reduced) return;
+    const timers = [
+      ...stats.map((_, i) => window.setTimeout(() => sfx.type(), (statsStart + i * 0.22) * 1000)),
+      ...objectives.slice(0, 6).map((_, i) => window.setTimeout(() => sfx.hover(), (objStart + i * 0.16) * 1000)),
+      window.setTimeout(() => sfx.objective(), (objStart + Math.min(objectives.length, 6) * 0.16 + 0.2) * 1000),
+    ];
+    return () => timers.forEach((t) => window.clearTimeout(t));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="absolute inset-0 overflow-hidden bg-black">
+      <motion.div
+        className="absolute inset-0"
+        initial={reduced ? false : { scale: 1.25, filter: 'blur(4px)', opacity: 0 }}
+        animate={{ scale: 1, filter: 'blur(1.5px)', opacity: 0.55 }}
+        transition={{ duration: 4, ease: EXPO }}
+      >
+        <TerrainMap className="size-full" seed={seed} />
+      </motion.div>
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_60%,transparent_10%,rgb(0_0_0/0.85)_80%)]" />
+      <div className="pointer-events-none absolute inset-0" style={{ background: `linear-gradient(90deg, rgb(0 0 0 / 0.85), transparent 70%)` }} />
+      {!reduced && (
+        <motion.div
+          className="pointer-events-none absolute inset-y-0 w-1/3"
+          style={{ background: `linear-gradient(90deg, transparent, ${color}, transparent)`, opacity: 0.08 }}
+          initial={{ left: '-40%' }}
+          animate={{ left: '120%' }}
+          transition={{ duration: 1.6, ease: 'easeInOut', delay: 0.2 }}
+        />
+      )}
+
+      <div className="absolute inset-x-0 top-0 flex items-start justify-between p-5 font-mono text-[10px] tracking-[0.2em] text-ink/60 uppercase sm:p-10">
+        <motion.span style={{ color }} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 }}>
+          ▸ {kicker}
+        </motion.span>
+        <span className="flex items-center gap-2">
+          <span className="size-1.5 animate-pulse rounded-full bg-err" /> REC
+        </span>
+      </div>
+
+      <div className="relative flex h-full flex-col justify-center gap-6 overflow-y-auto p-5 pt-14 sm:p-10 sm:pt-16 xl:flex-row xl:items-center xl:justify-between xl:gap-16 xl:px-16">
+        <div className="max-w-[820px] min-w-0">
+          <motion.h1
+            className="glitch-in font-display text-[clamp(48px,10vw,150px)] leading-[0.88] font-semibold tracking-[0.02em] uppercase"
+            style={{ color: 'var(--color-ink)', textShadow: `0 0 50px ${tone === 'warn' ? 'rgb(232 173 69 / 0.35)' : 'rgb(var(--accent-rgb) / 0.4)'}` }}
+            initial={reduced ? false : { opacity: 0, scale: 1.12, letterSpacing: '0.3em', filter: 'blur(12px)' }}
+            animate={{ opacity: 1, scale: 1, letterSpacing: '0.02em', filter: 'blur(0px)' }}
+            transition={{ duration: 1.1, ease: EXPO }}
+          >
+            {title}
+          </motion.h1>
+          {subtitle && (
+            <motion.div className="font-display mt-3 text-[clamp(16px,2.4vw,28px)] tracking-[0.22em] uppercase" style={{ color }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }}>
+              {subtitle}
+            </motion.div>
+          )}
+          <div className="mt-8 grid max-w-xl grid-cols-1 gap-x-10 sm:grid-cols-2">
+            {stats.map(([k, v], i) => (
+              <motion.div
+                key={k}
+                className="flex items-baseline justify-between gap-4 border-b border-white/10 py-2.5"
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: reduced ? 0 : statsStart + i * 0.22, duration: 0.4, ease: EXPO }}
+              >
+                <span className="font-mono text-[11px] tracking-[0.16em] text-ink/55 uppercase">{k}</span>
+                <Decrypt text={v} delay={reduced ? 0 : statsStart + i * 0.22} className="font-display text-[22px] tracking-[0.04em] text-ink sm:text-[26px]" />
+              </motion.div>
+            ))}
+          </div>
+        </div>
+
+        {objectives.length > 0 && (
+          <motion.div
+            className="w-full max-w-[380px] shrink-0 border-l-2 bg-black/55 p-5 backdrop-blur-sm"
+            style={{ borderColor: color }}
+            initial={{ opacity: 0, x: 30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: reduced ? 0 : objStart - 0.2, duration: 0.5, ease: EXPO }}
+          >
+            <div className="font-display mb-3 text-[18px] tracking-[0.2em] uppercase" style={{ color }}>
+              Задачи
+            </div>
+            <ul className="flex flex-col gap-2.5">
+              {objectives.slice(0, 6).map((o, i) => (
+                <motion.li
+                  key={i}
+                  className="flex items-start gap-3 text-[14px] leading-5"
+                  initial={{ opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: reduced ? 0 : objStart + i * 0.16, duration: 0.35, ease: EXPO }}
+                >
+                  <span className="relative mt-0.5 flex size-4 shrink-0 items-center justify-center border" style={{ borderColor: color }}>
+                    {o.done && (
+                      <motion.svg viewBox="0 0 24 24" className="size-3.5" initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: reduced ? 0 : objStart + i * 0.16 + 0.2 }}>
+                        <path d="M4 12.5l5 5L20 6.5" fill="none" stroke={color} strokeWidth="3" />
+                      </motion.svg>
+                    )}
+                  </span>
+                  <span className={o.done ? 'text-ink/55 line-through decoration-white/30' : 'text-ink'}>{o.text}</span>
+                </motion.li>
+              ))}
+            </ul>
+          </motion.div>
+        )}
+      </div>
+      <div className="flicker absolute right-5 bottom-3 font-mono text-[10px] tracking-[0.2em] text-ink/45 uppercase sm:right-10">Пробел / клик — продолжить</div>
+    </div>
+  );
+}
+
+export function DebriefIntro({ open, onDone, holdMs, ...scene }: DebriefSceneProps & { open: boolean; onDone: () => void; holdMs?: number }) {
+  const reduced = useReducedMotion();
+  const autoMs = holdMs ?? (reduced ? 2000 : Math.max(5500, 1600 + scene.stats.length * 220 + (scene.objectives?.length ?? 0) * 160 + 2600));
+  return (
+    <CinemaOverlay open={open} onDone={onDone} autoMs={autoMs}>
+      <DebriefScene {...scene} />
+    </CinemaOverlay>
   );
 }

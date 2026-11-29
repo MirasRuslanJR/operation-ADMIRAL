@@ -107,3 +107,44 @@ export const useUI = create<UIStore>()((set, get) => ({
 
 export const toast = (t: Parameters<UIStore['pushToast']>[0]) => useUI.getState().pushToast(t);
 export const confirmAction = (o: ConfirmOptions) => useUI.getState().askConfirm(o);
+
+// ───────── Заставки событий (интро / дебрифинг) ─────────
+export type Cinematic =
+  | {
+      kind: 'mission';
+      id: string;
+      kicker: string;
+      code?: string;
+      title: string;
+      subtitle?: string;
+      lines: string[];
+      objectives?: string[];
+      holdMs?: number;
+    }
+  | {
+      kind: 'debrief';
+      id: string;
+      kicker: string;
+      title: string;
+      subtitle?: string;
+      tone?: 'ok' | 'warn';
+      stats: [string, string][];
+      objectives?: { text: string; done: boolean }[];
+      holdMs?: number;
+    };
+
+export type CinematicInput = Cinematic extends infer T ? (T extends Cinematic ? Omit<T, 'id'> & { id?: string } : never) : never;
+
+interface CinemaStore {
+  queue: Cinematic[];
+  play: (c: CinematicInput) => void;
+  next: () => void;
+}
+
+export const useCinema = create<CinemaStore>()((set) => ({
+  queue: [],
+  play: (c) => set((s) => ({ queue: [...s.queue, { ...c, id: c.id ?? uid() } as Cinematic].slice(-3) })),
+  next: () => set((s) => ({ queue: s.queue.slice(1) })),
+}));
+
+export const playCinematic = (c: Parameters<CinemaStore['play']>[0]) => useCinema.getState().play(c);

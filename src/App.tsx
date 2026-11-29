@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { Cursor, Grain, HudBanner, Preloader, RouteCurtain, type HudMessage } from './components/fx';
 import { nowParts, fmtDate } from './lib/time';
-import { briefingLines } from './lib/briefing';
+import { briefingLines, dayNumber } from './lib/briefing';
+import { DebriefIntro, MissionIntro } from './components/fx/MissionIntro';
+import { fmtMinutes } from './lib/time';
 import { installSoundUnlock, installUiSounds, setSoundEnabled, sfx } from './lib/sfx';
-import { isOpen } from './lib/stats';
+import { focusSecondsOn, isOpen } from './lib/stats';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop } from './components/fx/scroll';
 import { NAV } from './components/layout/nav';
 import { ConnectingScreen, LoginScreen, MisconfiguredScreen, RecoveryScreen } from './components/auth/AuthScreens';
@@ -18,7 +20,7 @@ import { FocusMode } from './components/FocusMode';
 import { NotificationCenter } from './components/NotificationCenter';
 import { useReducedMotion, useRoute } from './hooks';
 import { useStore } from './store/useStore';
-import { useUI } from './store/ui';
+import { playCinematic, useCinema, useUI } from './store/ui';
 import { requestPersistentStorage } from './lib/storage';
 import CommandCenter from './pages/CommandCenter';
 import Today from './pages/Today';
@@ -66,6 +68,7 @@ export default function App() {
   const hydrated = useStore((s) => s.hydrated);
   const theme = useStore((s) => s.settings.theme);
   const reduced = useReducedMotion();
+  const cinematics = useStore((s) => s.settings.cinematics);
 
   // ───────── Переходы между разделами: шторка закрывает экран, страница меняется, шторка открывается
   const [shown, setShown] = useState(route);
@@ -80,21 +83,26 @@ export default function App() {
       return;
     }
     setPhase('cover');
+    const coverMs = cinematics ? 1250 : 640;
     const t1 = window.setTimeout(() => {
       shownRef.current = route;
       setShown(route);
       scrollToTop();
       setPhase('reveal');
-    }, 640);
-    const t2 = window.setTimeout(() => setPhase('idle'), 640 + 800);
+    }, coverMs);
+    const t2 = window.setTimeout(() => setPhase('idle'), coverMs + 800);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, reduced]);
   const Page = PAGES[shown];
   const navIndex = NAV.findIndex((n) => n.route === route);
   const navItem = NAV[navIndex];
+
+  // Приложение монтируется в момент, когда шторки прелоадера начинают подниматься
+  const [lifting, setLifting] = useState(false);
 
   // ───────── Прелоадер (один раз за сессию браузера)
   const [booting, setBooting] = useState(() => {
@@ -112,6 +120,17 @@ export default function App() {
     }
     setBooting(false);
   }, []);
+
+  // После входа в аккаунт — снова полноэкранная загрузка операции
+  const prevAuth = useRef(authStatus);
+  useEffect(() => {
+    const prev = prevAuth.current;
+    prevAuth.current = authStatus;
+    if (authStatus === 'signedIn' && (prev === 'signedOut' || prev === 'recovery') && !reduced) {
+      setLifting(false);
+      setBooting(true);
+    }
+  }, [authStatus, reduced]);
 
   // ───────── Плавный скролл
   useEffect(() => {
@@ -170,8 +189,6 @@ export default function App() {
     installUiSounds();
   }, []);
 
-  // Приложение монтируется в момент, когда шторки прелоадера начинают подниматься
-  const [lifting, setLifting] = useState(false);
   const showApp = hydrated && (!booting || lifting);
 
   // Облачный режим: без входа интерфейс и данные недоступны
@@ -217,10 +234,12 @@ export default function App() {
           <NotificationCenter />
           <SyncPanel />
           <MigrationWizard />
-          <RouteCurtain phase={phase} index={`${String(navIndex + 1).padStart(2, '0')} / ${String(NAV.length).padStart(2, '0')}`} title={navItem?.label ?? ''} />
+          <RouteCurtain phase={phase} num={navIndex + 1} total={NAV.length} title={navItem?.label ?? ''} ru={navItem?.ru} brief={navItem?.brief} full={cinematics} />
         </>
       )}
       {showApp && <ObjectiveWatcher />}
+      {showApp && !booting && <CinemaHost />}
+      {showApp && <HudFrame />}
       {booting && <Preloader ready={hydrated} onLeave={() => setLifting(true)} onDone={finishBoot} briefing={briefing} objectives={preloaderObjectives} sound={settings.sounds} />}
       <Grain />
       <Cursor />
@@ -246,7 +265,7 @@ function AppBody({ Page, shown }: { Page: () => JSX.Element; shown: string }) {
   );
 }
 
-/** Показывает баннер OBJECTIVE COMPLETE при выполнении задачи и DAY SECURED при закрытии всех обязательных */
+/** Показывает баннер OBJECTIVE COMPLETE и запускает заставки на события операции */
 function ObjectiveWatcher() {
   const activity = useStore((s) => s.activity);
   const lastSeen = useRef<string | null>(activity[0]?.id ?? null);
@@ -255,21 +274,101 @@ function ObjectiveWatcher() {
 
   useEffect(() => {
     const fresh: HudMessage[] = [];
+    const st = useStore.getState();
+    const cine = st.settings.cinematics;
+    const items = [];
     for (const a of activity) {
       if (a.id === lastSeen.current) break;
+      items.unshift(a);
+    }
+    lastSeen.current = activity[0]?.id ?? null;
+    for (const a of items) {
+      // Только свежие события этого устройства — без заставок на старые записи из синхронизации
+      const recent = Date.now() - new Date(a.at).getTime() < 15_000;
       if (a.type === 'TASK_COMPLETED') {
-        const st = useStore.getState();
         const t = st.tasks.find((x) => x.id === a.entityId);
-        fresh.unshift({ id: a.id, kicker: 'ЗАДАЧА ВЫПОЛНЕНА', title: 'Objective complete', sub: t?.title });
+        fresh.push({ id: a.id, kicker: 'ЗАДАЧА ВЫПОЛНЕНА', title: 'Objective complete', sub: t?.title });
         if (t && t.kind === 'REQUIRED') {
           const day = st.tasks.filter((x) => x.date === t.date && x.kind === 'REQUIRED' && x.status !== 'CANCELLED');
           if (day.length > 0 && day.every((x) => x.status === 'COMPLETED')) {
-            fresh.push({ id: a.id + '-day', kicker: 'ВСЕ ОБЯЗАТЕЛЬНЫЕ ЗАДАЧИ ВЫПОЛНЕНЫ', title: 'Day secured', sub: fmtDate(t.date, 'd MMMM yyyy') });
+            if (cine && recent) {
+              const all = st.tasks.filter((x) => x.date === t.date && x.status === 'COMPLETED').length;
+              playCinematic({
+                kind: 'debrief',
+                kicker: `День ${String(dayNumber(st.settings)).padStart(3, '0')} // все обязательные задачи`,
+                title: 'Миссия выполнена',
+                subtitle: fmtDate(t.date, 'd MMMM yyyy'),
+                stats: [
+                  ['Обязательные', `${day.length}/${day.length}`],
+                  ['Выполнено за день', String(all)],
+                  ['Фокус', fmtMinutes(Math.round(focusSecondsOn(st.focusSessions, t.date) / 60)) || '0 мин'],
+                  ['Статус', 'День взят'],
+                ],
+                objectives: day.map((x) => ({ text: x.title, done: true })),
+              });
+            } else fresh.push({ id: a.id + '-day', kicker: 'ВСЕ ОБЯЗАТЕЛЬНЫЕ ЗАДАЧИ ВЫПОЛНЕНЫ', title: 'Day secured', sub: fmtDate(t.date, 'd MMMM yyyy') });
           }
         }
+      } else if (a.type === 'GOAL_UPDATED' && a.entityId) {
+        const g = st.goals.find((x) => x.id === a.entityId);
+        if (!g) continue;
+        const milestoneDone = g.level === 'MILESTONE' && g.done && /выполнен/.test(a.message);
+        const goalDone = g.level !== 'MILESTONE' && g.status === 'COMPLETED' && /статус/.test(a.message);
+        if (!milestoneDone && !goalDone) continue;
+        const parent = g.parentId ? st.goals.find((x) => x.id === g.parentId) : undefined;
+        const siblings = st.goals.filter((x) => x.parentId === g.parentId && x.level === g.level && x.status !== 'DROPPED');
+        const doneCount = siblings.filter((x) => (g.level === 'MILESTONE' ? x.done : x.status === 'COMPLETED')).length;
+        if (cine && recent) {
+          playCinematic({
+            kind: 'debrief',
+            kicker: milestoneDone ? 'Этап операции // подтверждён' : 'Стратегическая цель // подтверждена',
+            title: milestoneDone ? 'Этап взят' : 'Цель достигнута',
+            subtitle: g.title,
+            stats: [
+              [milestoneDone ? 'Этапов взято' : 'Целей достигнуто', `${doneCount}/${siblings.length}`],
+              ['Направление', parent?.title ?? 'Operation Admiral'],
+              ...(g.deadline ? ([['Срок', fmtDate(g.deadline, 'd MMM yyyy')]] as [string, string][]) : []),
+              ['Статус', 'Подтверждено'],
+            ],
+            objectives: siblings.slice(0, 6).map((x) => ({ text: x.title, done: g.level === 'MILESTONE' ? x.done : x.status === 'COMPLETED' })),
+          });
+        } else fresh.push({ id: a.id, kicker: milestoneDone ? 'ЭТАП ВЫПОЛНЕН' : 'ЦЕЛЬ ДОСТИГНУТА', title: milestoneDone ? 'Milestone secured' : 'Goal achieved', sub: g.title });
+      } else if (a.type === 'IMPORT' && a.entityId && cine && recent) {
+        const rec = st.imports.find((r) => r.id === a.entityId);
+        if (!rec) continue;
+        const ids = new Set(rec.createdTaskIds);
+        const created = st.tasks.filter((x) => ids.has(x.id));
+        const required = created.filter((x) => x.kind === 'REQUIRED').length;
+        const dates = [...rec.dates].sort();
+        playCinematic({
+          kind: 'mission',
+          kicker: 'Incoming orders',
+          code: `Пакет приказов · ${rec.createdTaskIds.length} задач`,
+          title: 'Приказы приняты',
+          subtitle: dates.length ? (dates.length === 1 ? fmtDate(dates[0], 'd MMMM') : `${fmtDate(dates[0], 'd MMM')} — ${fmtDate(dates[dates.length - 1], 'd MMM')}`) : undefined,
+          lines: [`Пакет расшифрован: ${rec.createdTaskIds.length} задач`, `Обязательных: ${required}`, `Дней в плане: ${rec.dates.length}`, 'Приказы внесены в журнал'],
+          objectives: created.slice(0, 6).map((x) => x.title),
+        });
+      } else if (a.type === 'REVIEW_SAVED' && a.entityId && cine && recent) {
+        const r = st.weeklyReviews.find((x) => x.id === a.entityId);
+        if (!r) continue;
+        const pct = r.stats.planned ? Math.round((r.stats.completed / r.stats.planned) * 100) : 0;
+        playCinematic({
+          kind: 'debrief',
+          kicker: `Дебрифинг недели // ${fmtDate(r.weekStart, 'd MMM')} — ${fmtDate(r.weekEnd, 'd MMM')}`,
+          title: 'Неделя закрыта',
+          subtitle: `Выполнение ${pct}%`,
+          tone: pct >= 60 ? 'ok' : 'warn',
+          stats: [
+            ['Выполнено', `${r.stats.completed}/${r.stats.planned}`],
+            ['Обязательные', `${r.stats.requiredCompleted}/${r.stats.requiredPlanned}`],
+            ['Фокус', fmtMinutes(r.stats.focusMinutes) || '0 мин'],
+            ['Перенесено', String(r.stats.postponed)],
+          ],
+          objectives: r.actions.slice(0, 5).map((x) => ({ text: x, done: false })),
+        });
       }
     }
-    lastSeen.current = activity[0]?.id ?? null;
     if (fresh.length) setQueue((q) => [...q, ...fresh].slice(-4));
   }, [activity]);
 
@@ -287,4 +386,68 @@ function ObjectiveWatcher() {
   }, [current]);
 
   return <HudBanner message={current} />;
+}
+
+/** Проигрывает очередь заставок (интро / дебрифинги) по одной */
+function CinemaHost() {
+  const current = useCinema((s) => s.queue[0]);
+  const next = useCinema((s) => s.next);
+  const sounds = useStore((s) => s.settings.sounds);
+  const cinematics = useStore((s) => s.settings.cinematics);
+  const [open, setOpen] = useState(false);
+  const id = current?.id;
+
+  useEffect(() => {
+    if (!id) return;
+    if (!cinematics) {
+      next();
+      return;
+    }
+    setOpen(true);
+  }, [id, cinematics, next]);
+
+  const done = useCallback(() => {
+    setOpen(false);
+    window.setTimeout(() => useCinema.getState().next(), 750);
+  }, []);
+
+  if (!current || !cinematics) return null;
+  if (current.kind === 'mission') {
+    const { kind: _k, id: _id, holdMs, ...scene } = current;
+    return <MissionIntro key={current.id} open={open} onDone={done} holdMs={holdMs} sound={sounds} {...scene} />;
+  }
+  const { kind: _k, id: _id, holdMs, ...scene } = current;
+  return <DebriefIntro key={current.id} open={open} onDone={done} holdMs={holdMs} sound={sounds} seed={current.id.length * 131 + 7} {...scene} />;
+}
+
+/** HUD-рамка поверх всего экрана: уголки визира, сканирующая линия, служебные метки */
+function HudFrame() {
+  const cinematics = useStore((s) => s.settings.cinematics);
+  const stamp = () => {
+    const n = nowParts();
+    return `${n.time}:${String(n.seconds).padStart(2, '0')}`;
+  };
+  const [clock, setClock] = useState(stamp);
+  useEffect(() => {
+    const iv = window.setInterval(() => setClock(stamp()), 1000);
+    return () => window.clearInterval(iv);
+  }, []);
+  if (!cinematics) return null;
+  const corner = 'absolute size-5 border-cyan/50';
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-[95] hidden md:block">
+      <div className="scan-sweep" />
+      <span className={`${corner} top-2 left-2 border-t border-l`} />
+      <span className={`${corner} top-2 right-2 border-t border-r`} />
+      <span className={`${corner} bottom-2 left-2 border-b border-l`} />
+      <span className={`${corner} right-2 bottom-2 border-r border-b`} />
+      <div className="absolute right-9 bottom-2.5 flex items-center gap-3 font-mono text-[9px] tracking-[0.22em] text-mute/70 uppercase">
+        <span className="flex items-center gap-1.5 text-err/80">
+          <span className="size-1 animate-pulse rounded-full bg-err" /> REC
+        </span>
+        <span className="tabular-nums">{clock}</span>
+        <span className="hud-tick">AQT +05</span>
+      </div>
+    </div>
+  );
 }

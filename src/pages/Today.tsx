@@ -51,7 +51,7 @@ export default function Today() {
     setBriefOpen(true);
   };
   useEffect(() => {
-    if (!isToday || !required.some((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED')) return;
+    if (!settings.cinematics || !isToday || !required.some((t) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED')) return;
     const key = `admiral.briefing.${date}`;
     try {
       if (localStorage.getItem(key)) return;

@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   operationEnd: '2029-05-31',
   callsign: 'Адмирал',
   sounds: true,
+  cinematics: true,
 };
 
 export function emptyData(): PersistedData {

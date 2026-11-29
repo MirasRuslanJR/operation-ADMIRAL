@@ -2,6 +2,7 @@ import { createElement, useEffect, useMemo, useRef, useState, type CSSProperties
 import { AnimatePresence, motion, useInView, useMotionValue, useSpring } from 'framer-motion';
 import { useMediaQuery, useReducedMotion } from '../../hooks';
 import { MissionScene, TerrainMap } from './MissionIntro';
+import { sfx } from '../../lib/sfx';
 
 export const EXPO = [0.16, 1, 0.3, 1] as const;
 export const QUART = [0.76, 0, 0.24, 1] as const;
@@ -545,52 +546,155 @@ export function Preloader({
 }
 
 // ───────── Переход между разделами: «загрузка уровня» ─────────
-export function RouteCurtain({ phase, index, title }: { phase: 'idle' | 'cover' | 'reveal'; index: string; title: string }) {
+export interface RouteCurtainProps {
+  phase: 'idle' | 'cover' | 'reveal';
+  /** Номер раздела, например 04 */
+  num: number;
+  total: number;
+  title: string;
+  ru?: string;
+  brief?: string;
+  /** Полная кинематографичная заставка (иначе — быстрая шторка) */
+  full?: boolean;
+}
+
+/** Заставка раздела: шторка закрывает экран, камера «падает» на карту сектора, прицел берёт цель, печатаются разведданные */
+export function RouteCurtain({ phase, num, total, title, ru, brief, full = true }: RouteCurtainProps) {
   const bands = 7;
   const covering = phase === 'cover';
   const chars = useMemo(() => [...title], [title]);
+  const index = `${String(num).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+  const seed = 1987 + num * 7919;
+  const coords = useMemo(() => {
+    const r = rand(seed);
+    const lat = (40 + r() * 15).toFixed(4);
+    const lon = (50 + r() * 15).toFixed(4);
+    return { lat, lon, rx: 52 + r() * 22, ry: 26 + r() * 30, alt: Math.round(800 + r() * 4000) };
+  }, [seed]);
+
+  useEffect(() => {
+    if (phase !== 'cover') return;
+    sfx.whoosh();
+    if (!full) return;
+    const t = window.setTimeout(() => sfx.lock(), 720);
+    return () => window.clearTimeout(t);
+  }, [phase, full]);
+
   return (
     <AnimatePresence>
       {phase !== 'idle' && (
-        <motion.div key="curtain" className="pointer-events-none fixed inset-0 z-[140]" initial={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.01 } }}>
+        <motion.div key="curtain" className="pointer-events-none fixed inset-0 z-[140] overflow-hidden" initial={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.01 } }}>
           <div className="absolute inset-0 flex flex-col">
             {Array.from({ length: bands }).map((_, i) => (
               <motion.div
                 key={i}
                 className="relative w-full flex-1 bg-bg"
-                style={{ transformOrigin: covering ? 'left' : 'right' }}
+                style={{ transformOrigin: covering ? (i % 2 ? 'right' : 'left') : i % 2 ? 'left' : 'right' }}
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: covering ? 1 : 0 }}
                 transition={{ duration: covering ? 0.42 : 0.5, ease: QUART, delay: i * 0.035 }}
               >
-                <span className="absolute inset-y-0 right-0 w-px bg-cyan/50" />
+                <span className={`absolute inset-y-0 w-px bg-cyan/60 shadow-[0_0_10px_rgb(var(--accent-rgb)/0.8)] ${i % 2 ? 'left-0' : 'right-0'}`} />
               </motion.div>
             ))}
           </div>
-          <motion.div
-            className="absolute inset-0"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: covering ? 1 : 0 }}
-            transition={{ duration: covering ? 0.25 : 0.15, delay: covering ? 0.25 : 0 }}
-          >
-            <TerrainMap className="absolute inset-0 size-full opacity-35" />
-            <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/60 to-bg/30" />
+          <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: covering ? 1 : 0 }} transition={{ duration: covering ? 0.25 : 0.15, delay: covering ? 0.22 : 0 }}>
+            {/* Карта сектора: камера опускается */}
+            <motion.div
+              className="absolute inset-0"
+              initial={{ scale: full ? 2.2 : 1.15, x: full ? '4%' : 0, rotate: full ? -2 : 0 }}
+              animate={{ scale: full ? 1.18 : 1.05, x: 0, rotate: 0 }}
+              transition={{ duration: full ? 1.3 : 0.6, ease: EXPO, delay: 0.2 }}
+            >
+              <TerrainMap className="absolute inset-0 size-full opacity-45" seed={seed} />
+            </motion.div>
+            <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/55 to-bg/25" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgb(0_0_0/0.7)_100%)]" />
             <div className="bg-grid absolute inset-0 opacity-50" />
-            <div className="absolute bottom-10 left-6 sm:bottom-14 sm:left-14">
-              <div className="mb-2 font-mono text-[11px] tracking-[0.24em] text-cyan">▸ LOADING // {index}</div>
+            <div className="scanlines absolute inset-0" />
+
+            {full && (
+              <>
+                {/* Сканирующий луч */}
+                <motion.div
+                  className="absolute inset-x-0 h-24"
+                  style={{ background: 'linear-gradient(180deg, transparent, rgb(var(--accent-rgb) / 0.10) 80%, rgb(var(--accent-rgb) / 0.45) 99%, transparent)' }}
+                  initial={{ top: '-15%' }}
+                  animate={{ top: '115%' }}
+                  transition={{ duration: 1.1, ease: 'easeInOut', delay: 0.25 }}
+                />
+                {/* Огромный номер сектора */}
+                <motion.div
+                  className="index-outline font-display absolute -right-4 top-1/2 -translate-y-1/2 text-[clamp(180px,38vw,520px)] leading-none font-bold"
+                  initial={{ opacity: 0, x: 120 }}
+                  animate={{ opacity: covering ? 1 : 0, x: covering ? 0 : -60 }}
+                  transition={{ duration: 0.9, ease: EXPO, delay: covering ? 0.3 : 0 }}
+                >
+                  {String(num).padStart(2, '0')}
+                </motion.div>
+                {/* Прицел берёт цель */}
+                <div className="absolute" style={{ left: `${coords.rx}%`, top: `${coords.ry}%` }}>
+                  <motion.div className="relative -translate-x-1/2 -translate-y-1/2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}>
+                    {[0, 1, 2, 3].map((k) => (
+                      <motion.span
+                        key={k}
+                        className="absolute size-5 border-cyan"
+                        style={{
+                          borderTopWidth: k < 2 ? 2 : 0,
+                          borderBottomWidth: k >= 2 ? 2 : 0,
+                          borderLeftWidth: k % 2 === 0 ? 2 : 0,
+                          borderRightWidth: k % 2 === 1 ? 2 : 0,
+                        }}
+                        initial={{ x: (k % 2 ? 1 : -1) * 90 - 10, y: (k < 2 ? -1 : 1) * 90 - 10 }}
+                        animate={{ x: (k % 2 ? 1 : -1) * 26 - 10, y: (k < 2 ? -1 : 1) * 26 - 10 }}
+                        transition={{ duration: 0.5, ease: EXPO, delay: 0.4 }}
+                      />
+                    ))}
+                    <motion.span className="absolute -left-1 -top-1 size-2 rounded-full bg-err" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.72 }} />
+                    <motion.span className="ping-ring absolute -left-6 -top-6 size-12 rounded-full border border-err" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.72 }} />
+                    <motion.div
+                      className={`absolute top-10 font-mono text-[10px] leading-4 tracking-[0.18em] whitespace-nowrap text-cyan uppercase ${coords.rx > 50 ? 'right-10 text-right' : 'left-10'}`}
+                      initial={{ opacity: 0, x: -8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.75 }}
+                    >
+                      <div className="bg-cyan px-1.5 text-on-accent">Цель захвачена</div>
+                      <div className="mt-1 text-ink/70">
+                        {coords.lat}N {coords.lon}E
+                      </div>
+                      <div className="text-ink/50">ALT {coords.alt} M</div>
+                    </motion.div>
+                  </motion.div>
+                </div>
+              </>
+            )}
+
+            <div className="absolute bottom-10 left-6 max-w-[calc(100vw-48px)] sm:bottom-14 sm:left-14">
+              <div className="mb-2 flex items-center gap-3 font-mono text-[11px] tracking-[0.24em] text-cyan">
+                <span className="size-1.5 animate-pulse bg-cyan" />
+                <Scramble text={`SECTOR ${index}`} />
+                <span className="text-ink/40">// LOADING</span>
+              </div>
               <div className="flex overflow-hidden">
                 {chars.map((ch, i) => (
                   <motion.span
                     key={i}
-                    className="font-display inline-block text-[44px] leading-none font-semibold tracking-[0.04em] text-ink sm:text-[88px]"
+                    className="font-display inline-block text-[44px] leading-none font-semibold tracking-[0.04em] text-ink sm:text-[96px]"
+                    style={{ textShadow: '0 0 40px rgb(var(--accent-rgb) / 0.35)' }}
                     initial={{ y: '110%' }}
                     animate={{ y: covering ? '0%' : '-110%' }}
                     transition={{ duration: 0.45, ease: EXPO, delay: (covering ? 0.25 : 0) + i * 0.015 }}
                   >
-                    {ch === ' ' ? ' ' : ch}
+                    {ch === ' ' ? ' ' : ch}
                   </motion.span>
                 ))}
               </div>
+              {full && ru && (
+                <motion.div className="font-display mt-1 text-[18px] tracking-[0.22em] text-cyan uppercase sm:text-[24px]" initial={{ opacity: 0, x: -14 }} animate={{ opacity: covering ? 1 : 0, x: 0 }} transition={{ delay: covering ? 0.45 : 0, duration: 0.4 }}>
+                  {ru}
+                </motion.div>
+              )}
+              {full && brief && covering && <Typewriter text={`> ${brief}`} delay={0.55} speed={11} caret className="mt-3 block max-w-xl font-mono text-[12px] leading-5 text-ink/75 sm:text-[13px]" />}
               <div className="mt-4 flex w-[min(420px,80vw)] gap-[3px]">
                 {Array.from({ length: 16 }).map((_, i) => (
                   <motion.span
@@ -598,15 +702,26 @@ export function RouteCurtain({ phase, index, title }: { phase: 'idle' | 'cover' 
                     className="h-1.5 flex-1 bg-cyan"
                     initial={{ opacity: 0.12 }}
                     animate={{ opacity: covering ? 1 : 0.12 }}
-                    transition={{ duration: 0.05, delay: covering ? 0.3 + i * 0.02 : 0 }}
+                    transition={{ duration: 0.05, delay: covering ? 0.3 + i * (full ? 0.045 : 0.02) : 0 }}
                   />
                 ))}
               </div>
             </div>
-            <div className="absolute top-24 right-6 text-right font-mono text-[10px] tracking-[0.2em] text-mute sm:right-14">
-              <div>GRID 50.28 / 57.17</div>
-              <div>SIGNAL ▮▮▮▮▯</div>
+            <div className="absolute top-24 right-6 text-right font-mono text-[10px] leading-4 tracking-[0.2em] text-mute sm:right-14">
+              <div>
+                GRID {coords.lat} / {coords.lon}
+              </div>
+              <div className="hud-tick">SIGNAL ▮▮▮▮▯</div>
+              {full && <div className="text-cyan/70">UPLINK SECURE</div>}
             </div>
+            {full && (
+              <div className="absolute top-24 left-6 font-mono text-[10px] leading-4 tracking-[0.2em] text-mute sm:left-14">
+                <div className="flex items-center gap-2 text-err">
+                  <span className="size-1.5 animate-pulse rounded-full bg-err" /> LIVE FEED
+                </div>
+                <div>OP. ADMIRAL 2029</div>
+              </div>
+            )}
           </motion.div>
         </motion.div>
       )}
