@@ -179,6 +179,7 @@ export default function SettingsPage() {
           <PanelHeader code="03" title="Внешний вид и анимации" />
           <div className="flex flex-col gap-3 px-4 pb-5 sm:px-5">
             <Toggle checked={settings.sounds} onChange={(v) => set({ sounds: v })} label="Звуки интерфейса" description="Тихие сигналы меню, телетайп в брифингах, звук выполненной задачи." />
+            <Toggle checked={settings.cinematics} onChange={(v) => set({ cinematics: v })} label="Интро и заставки" description="Кинематографичные заставки разделов, брифинги, дебрифинги и «миссия выполнена». Если выключить — останутся быстрые переходы." />
             <Field label="Тема">
               <Segmented
                 value={settings.theme}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, Coffee, Pause, Play, Square, X } from 'lucide-react';
-import { useUI, toast, confirmAction } from '../store/ui';
+import { useUI, toast, confirmAction, playCinematic } from '../store/ui';
 import { useStore, getFocusElapsed } from '../store/useStore';
 import { useNow, useReducedMotion } from '../hooks';
 import { Button, EASE, Field, Input, Select, cx } from './ui';
@@ -83,11 +83,38 @@ export function FocusMode() {
               {result ? (
                 <Debrief result={result} />
               ) : active ? (
-                <ActiveView onFinished={setResult} />
+                <ActiveView
+                  onFinished={(r) => {
+                    setResult(r);
+                    if (r.session && settings.cinematics) {
+                      const todayMin = Math.round(sessions.filter((x) => x.date === r.session!.date).reduce((a, x) => a + x.workSeconds, 0) / 60) + Math.round(r.session.workSeconds / 60);
+                      playCinematic({
+                        kind: 'debrief',
+                        kicker: `Focus operation // сессия ${String(sessionNo).padStart(2, '0')}`,
+                        title: 'Миссия выполнена',
+                        subtitle: r.title ?? CATEGORY_META[r.category].ru,
+                        stats: [
+                          ['Время в фокусе', fmtMinutes(Math.round(r.session.workSeconds / 60))],
+                          ['Направление', CATEGORY_META[r.category].ru],
+                          ['Режим', r.mode === 'FREE' ? 'Свободный' : r.mode === 'CUSTOM' ? 'Свой' : r.mode],
+                          ['Фокус за день', fmtMinutes(todayMin)],
+                        ],
+                        objectives: [
+                          { text: r.title ? `Работа: ${r.title}` : `Работа: ${CATEGORY_META[r.category].ru}`, done: true },
+                          { text: 'Сессия сохранена в статистике', done: true },
+                        ],
+                      });
+                    }
+                  }}
+                />
               ) : (
                 <SetupView
                   presetTaskId={preset?.taskId}
                   onStart={(cfg) => {
+                    if (!settings.cinematics) {
+                      startFocus(cfg);
+                      return;
+                    }
                     setIntro({
                       ...cfg,
                       lines: briefingLines(settings),

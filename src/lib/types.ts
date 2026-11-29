@@ -325,6 +325,8 @@ export interface AppSettings {
   callsign: string;
   /** Звуки интерфейса */
   sounds: boolean;
+  /** Интро разделов и заставки событий */
+  cinematics: boolean;
 }
 
 export interface DayPlanMeta {
