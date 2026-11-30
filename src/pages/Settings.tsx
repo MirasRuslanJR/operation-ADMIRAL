@@ -14,6 +14,7 @@ import { fmtIso } from '../lib/time';
 import { useSync } from '../sync/status';
 import { signOut, syncNow, useAuth } from '../sync/session';
 import { Cloud, LogOut, RefreshCw } from 'lucide-react';
+import { configureMusic } from '../lib/music';
 
 export default function SettingsPage() {
   const now = useMinute();
@@ -179,6 +180,8 @@ export default function SettingsPage() {
           <PanelHeader code="03" title="Внешний вид и анимации" />
           <div className="flex flex-col gap-3 px-4 pb-5 sm:px-5">
             <Toggle checked={settings.sounds} onChange={(v) => set({ sounds: v })} label="Звуки интерфейса" description="Тихие сигналы меню, телетайп в брифингах, звук выполненной задачи." />
+            <Toggle checked={settings.music} onChange={(v) => set({ music: v })} label="Музыка операции" description="Оригинальный синтезированный саундтрек: гул, струнные, тайко и радиопомехи. На заставках нарастает, в фокусе становится тише и без ударных." />
+            {settings.music && <MusicVolume value={settings.musicVolume} onCommit={(v) => set({ musicVolume: v })} />}
             <Toggle checked={settings.cinematics} onChange={(v) => set({ cinematics: v })} label="Интро и заставки" description="Кинематографичные заставки разделов, брифинги, дебрифинги и «миссия выполнена». Если выключить — останутся быстрые переходы." />
             <Field label="Тема">
               <Segmented
@@ -363,5 +366,33 @@ function DataBlock({ icon, title, children }: { icon: ReactNode; title: string; 
       </div>
       {children}
     </div>
+  );
+}
+
+/** Громкость музыки: меняется сразу, в настройки сохраняется после остановки ползунка */
+function MusicVolume({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [v, setV] = useState(value);
+  const t = useRef(0);
+  useEffect(() => setV(value), [value]);
+  useEffect(() => () => window.clearTimeout(t.current), []);
+  return (
+    <Field label={`Громкость музыки · ${v}%`}>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={v}
+        aria-label="Громкость музыки"
+        className="h-2 w-full cursor-pointer accent-[var(--color-cyan)]"
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          setV(n);
+          configureMusic(true, n / 100);
+          window.clearTimeout(t.current);
+          t.current = window.setTimeout(() => onCommit(n), 400);
+        }}
+      />
+    </Field>
   );
 }

@@ -538,3 +538,8 @@ html[data-motion='reduced'] .ping-ring {
 }
 html[data-motion='reduced'] .scan-sweep,
 html[data-motion='reduced'] .panel-trace { display: none; }
+
+/* Эквалайзер кнопки музыки */
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 14px; } }
+.eq-bar { height: 3px; animation: eq 0.9s ease-in-out infinite; }
+html[data-motion='reduced'] .eq-bar { animation: none; height: 8px; }

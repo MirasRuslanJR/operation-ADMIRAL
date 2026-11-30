@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   callsign: 'Адмирал',
   sounds: true,
   cinematics: true,
+  music: true,
+  musicVolume: 45,
 };
 
 export function emptyData(): PersistedData {
