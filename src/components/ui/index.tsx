@@ -3,7 +3,7 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform } from '
 import { Loader2, X } from 'lucide-react';
 import { CATEGORY_META, PRIORITY_META, STATUS_META } from '../../lib/meta';
 import type { TaskCategory, TaskPriority, TaskStatus } from '../../lib/types';
-import { useReducedMotion } from '../../hooks';
+import { useArena, useReducedMotion } from '../../hooks';
 import { DrawLine, Scramble, SplitText, useMagnetic } from '../fx';
 import { lockScroll, unlockScroll } from '../fx/scroll';
 
@@ -28,13 +28,14 @@ export function Panel({
   delay?: number;
 }) {
   const reduced = useReducedMotion();
+  const arena = useArena();
   const M = motion[as];
   return (
     <M
-      initial={reduced ? false : { opacity: 0, y: 40, clipPath: 'inset(18% -40px -40px -40px round 10px)' }}
-      whileInView={{ opacity: 1, y: 0, clipPath: 'inset(-40px -40px -40px -40px round 10px)' }}
+      initial={reduced ? false : arena ? { opacity: 0, x: -36, skewX: -5 } : { opacity: 0, y: 40, clipPath: 'inset(18% -40px -40px -40px round 10px)' }}
+      whileInView={arena ? { opacity: 1, x: 0, skewX: 0 } : { opacity: 1, y: 0, clipPath: 'inset(-40px -40px -40px -40px round 10px)' }}
       viewport={{ once: true, margin: '-40px' }}
-      transition={{ duration: 0.9, ease: EASE, delay: reduced ? 0 : delay }}
+      transition={{ duration: arena ? 0.6 : 0.9, ease: EASE, delay: reduced ? 0 : delay }}
       className={cx('panel', brackets ? 'panel-brackets' : 'panel-lock', className)}
     >
       <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px overflow-hidden">
@@ -543,6 +544,7 @@ export function CheckCircle({ checked, onToggle, color = 'var(--color-ok)', size
 
 export function PageHeader({ code, title, subtitle, right }: { code: string; title: string; subtitle?: ReactNode; right?: ReactNode }) {
   const index = /^\d+/.exec(code)?.[0];
+  const arena = useArena();
   return (
     <div className="relative isolate mb-8 sm:mb-10">
       {index && (
@@ -558,10 +560,19 @@ export function PageHeader({ code, title, subtitle, right }: { code: string; tit
       )}
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <div className="label mb-3 flex items-center gap-2 text-cyan/80">
-            <motion.span className="h-px w-8 bg-cyan/60" style={{ transformOrigin: 'left' }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.8, ease: EASE, delay: 0.1 }} />
-            <Scramble text={code} delay={0.1} />
-          </div>
+          {arena ? (
+            <motion.div className="mb-3 flex items-center gap-3" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, ease: EASE, delay: 0.1 }}>
+              <span className="arena-skew font-display bg-cyan px-3.5 py-1 text-[12px] font-bold tracking-[0.16em] text-white uppercase" style={{ ['--cut' as string]: '8px' }}>
+                {code}
+              </span>
+              <span className="h-[2px] w-16 bg-gradient-to-r from-cyan to-transparent" />
+            </motion.div>
+          ) : (
+            <div className="label mb-3 flex items-center gap-2 text-cyan/80">
+              <motion.span className="h-px w-8 bg-cyan/60" style={{ transformOrigin: 'left' }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.8, ease: EASE, delay: 0.1 }} />
+              <Scramble text={code} delay={0.1} />
+            </div>
+          )}
           <div className="rgb-split">
             <SplitText text={title} as="h1" delay={0.15} stagger={0.03} className="text-[clamp(40px,7vw,104px)] leading-[0.92] font-semibold tracking-[0.02em] uppercase" />
           </div>

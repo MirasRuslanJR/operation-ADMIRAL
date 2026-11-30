@@ -98,7 +98,7 @@ export function CompassFallback({ state, progress }: { state: SceneState; progre
 
 export function SceneHost({ state, progress, variant = 'panel' }: { state: SceneState; progress: number; variant?: 'panel' | 'hero' }) {
   const pref = useStore((s) => s.settings.scene3d);
-  const theme = useStore((s) => s.settings.theme);
+  const theme = useStore((s) => (s.settings.style === 'ARENA' ? 'ARENA' : s.settings.theme));
   const tasks = useStore((s) => s.tasks);
   const now = useMinute();
   const blips = useMemo(

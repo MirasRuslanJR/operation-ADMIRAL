@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useReducedMotion } from '../../hooks';
+import { useArena, useReducedMotion } from '../../hooks';
+import { ArenaDebriefScene, ArenaMissionScene } from './arena';
 import { holdBriefing, musicStinger } from '../../lib/music';
 import { sfx } from '../../lib/sfx';
 import { lockScroll, unlockScroll } from './scroll';
@@ -337,6 +338,7 @@ export function MissionScene({ kicker, code, title, subtitle, lines, objectives 
 
 /** Общая обёртка полноэкранной заставки: блокировка прокрутки, автозакрытие, пропуск, выход «выключением экрана» */
 export function CinemaOverlay({ open, onDone, autoMs, children, z = 160 }: { open: boolean; onDone: () => void; autoMs: number; children: ReactNode; z?: number }) {
+  const arena = useArena();
   const done = useRef(onDone);
   done.current = onDone;
   const skip = useRef<() => void>(() => {});
@@ -376,10 +378,14 @@ export function CinemaOverlay({ open, onDone, autoMs, children, z = 160 }: { ope
           onClick={() => skip.current()}
           data-cursor="пропустить"
           data-lenis-prevent
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
-          exit={{ clipPath: ['inset(0% 0% 0% 0%)', 'inset(49.6% 0% 49.6% 0%)', 'inset(49.6% 50% 49.6% 50%)'], transition: { duration: 0.65, times: [0, 0.6, 1], ease: QUART } }}
-          transition={{ duration: 0.25 }}
+          initial={arena ? { clipPath: 'polygon(120% 0%, 140% 0%, 120% 100%, 100% 100%)' } : { opacity: 0 }}
+          animate={arena ? { clipPath: 'polygon(-40% 0%, 140% 0%, 140% 100%, -40% 100%)' } : { opacity: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
+          exit={
+            arena
+              ? { clipPath: 'polygon(-40% 0%, -20% 0%, -40% 100%, -60% 100%)', transition: { duration: 0.55, ease: [0.7, 0, 0.2, 1] } }
+              : { clipPath: ['inset(0% 0% 0% 0%)', 'inset(49.6% 0% 49.6% 0%)', 'inset(49.6% 50% 49.6% 50%)'], transition: { duration: 0.65, times: [0, 0.6, 1], ease: QUART } }
+          }
+          transition={arena ? { duration: 0.5, ease: [0.7, 0, 0.2, 1] } : { duration: 0.25 }}
         >
           {children}
         </motion.div>
@@ -391,6 +397,7 @@ export function CinemaOverlay({ open, onDone, autoMs, children, z = 160 }: { ope
 /** Полноэкранное интро миссии поверх приложения. Пропуск: клик, пробел, Enter, Esc. */
 export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionSceneProps & { open: boolean; onDone: () => void; holdMs?: number }) {
   const reduced = useReducedMotion();
+  const arena = useArena();
   const autoMs = useMemo(() => {
     if (holdMs) return holdMs;
     if (reduced) return 1600;
@@ -399,7 +406,7 @@ export function MissionIntro({ open, onDone, holdMs, ...scene }: MissionScenePro
   }, [holdMs, reduced, scene.lines, scene.objectives]);
   return (
     <CinemaOverlay open={open} onDone={onDone} autoMs={autoMs}>
-      <MissionScene skipHint="Пробел / клик — пропустить" {...scene} />
+      {arena ? <ArenaMissionScene skipHint="Пробел / клик — пропустить" {...scene} /> : <MissionScene skipHint="Пробел / клик — пропустить" {...scene} />}
     </CinemaOverlay>
   );
 }
@@ -574,10 +581,11 @@ export function DebriefScene({ kicker, title, subtitle, tone = 'ok', stats, obje
 
 export function DebriefIntro({ open, onDone, holdMs, ...scene }: DebriefSceneProps & { open: boolean; onDone: () => void; holdMs?: number }) {
   const reduced = useReducedMotion();
+  const arena = useArena();
   const autoMs = holdMs ?? (reduced ? 2000 : Math.max(5500, 1600 + scene.stats.length * 220 + (scene.objectives?.length ?? 0) * 160 + 2600));
   return (
     <CinemaOverlay open={open} onDone={onDone} autoMs={autoMs}>
-      <DebriefScene {...scene} />
+      {arena ? <ArenaDebriefScene {...scene} /> : <DebriefScene {...scene} />}
     </CinemaOverlay>
   );
 }

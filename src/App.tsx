@@ -4,9 +4,10 @@ import { Cursor, Grain, HudBanner, Preloader, RouteCurtain, type HudMessage } fr
 import { nowParts, fmtDate } from './lib/time';
 import { briefingLines, dayNumber } from './lib/briefing';
 import { DebriefIntro, MissionIntro } from './components/fx/MissionIntro';
+import { ArenaBanner, ArenaCurtain, ArenaHud } from './components/fx/arena';
 import { fmtMinutes } from './lib/time';
-import { installSoundUnlock, installUiSounds, setSoundEnabled, sfx } from './lib/sfx';
-import { configureMusic, installMusicUnlock, setMusicMode } from './lib/music';
+import { installSoundUnlock, installUiSounds, setSfxStyle, setSoundEnabled, sfx } from './lib/sfx';
+import { configureMusic, installMusicUnlock, setMusicMode, setMusicStyle } from './lib/music';
 import { focusSecondsOn, isOpen } from './lib/stats';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop } from './components/fx/scroll';
 import { NAV } from './components/layout/nav';
@@ -19,7 +20,7 @@ import { TaskEditor } from './components/tasks/TaskEditor';
 import { TaskDetail } from './components/tasks/TaskDetail';
 import { FocusMode } from './components/FocusMode';
 import { NotificationCenter } from './components/NotificationCenter';
-import { useReducedMotion, useRoute } from './hooks';
+import { useArena, useReducedMotion, useRoute } from './hooks';
 import { useStore } from './store/useStore';
 import { playCinematic, useCinema, useUI } from './store/ui';
 import { requestPersistentStorage } from './lib/storage';
@@ -70,6 +71,8 @@ export default function App() {
   const theme = useStore((s) => s.settings.theme);
   const reduced = useReducedMotion();
   const cinematics = useStore((s) => s.settings.cinematics);
+  const style = useStore((s) => s.settings.style);
+  const arena = style === 'ARENA';
 
   // ───────── Переходы между разделами: шторка закрывает экран, страница меняется, шторка открывается
   const [shown, setShown] = useState(route);
@@ -145,8 +148,11 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.style = style;
     document.documentElement.dataset.motion = reduced ? 'reduced' : 'full';
-  }, [theme, reduced]);
+    setSfxStyle(style);
+    setMusicStyle(style);
+  }, [theme, style, reduced]);
 
   useEffect(() => {
     requestPersistentStorage();
@@ -245,7 +251,11 @@ export default function App() {
           <NotificationCenter />
           <SyncPanel />
           <MigrationWizard />
-          <RouteCurtain phase={phase} num={navIndex + 1} total={NAV.length} title={navItem?.label ?? ''} ru={navItem?.ru} brief={navItem?.brief} full={cinematics} />
+          {arena ? (
+            <ArenaCurtain phase={phase} num={navIndex + 1} total={NAV.length} title={navItem?.ru ?? ''} ru={navItem?.label} brief={navItem?.brief} full={cinematics} />
+          ) : (
+            <RouteCurtain phase={phase} num={navIndex + 1} total={NAV.length} title={navItem?.label ?? ''} ru={navItem?.ru} brief={navItem?.brief} full={cinematics} />
+          )}
         </>
       )}
       {showApp && <ObjectiveWatcher />}
@@ -278,6 +288,7 @@ function AppBody({ Page, shown }: { Page: () => JSX.Element; shown: string }) {
 
 /** Показывает баннер OBJECTIVE COMPLETE и запускает заставки на события операции */
 function ObjectiveWatcher() {
+  const arena = useArena();
   const activity = useStore((s) => s.activity);
   const lastSeen = useRef<string | null>(activity[0]?.id ?? null);
   const [queue, setQueue] = useState<HudMessage[]>([]);
@@ -396,7 +407,7 @@ function ObjectiveWatcher() {
     return () => window.clearTimeout(t);
   }, [current]);
 
-  return <HudBanner message={current} />;
+  return arena ? <ArenaBanner message={current} /> : <HudBanner message={current} />;
 }
 
 /** Проигрывает очередь заставок (интро / дебрифинги) по одной */
@@ -434,6 +445,7 @@ function CinemaHost() {
 /** HUD-рамка поверх всего экрана: уголки визира, сканирующая линия, служебные метки */
 function HudFrame() {
   const cinematics = useStore((s) => s.settings.cinematics);
+  const arena = useArena();
   const stamp = () => {
     const n = nowParts();
     return `${n.time}:${String(n.seconds).padStart(2, '0')}`;
@@ -444,6 +456,7 @@ function HudFrame() {
     return () => window.clearInterval(iv);
   }, []);
   if (!cinematics) return null;
+  if (arena) return <ArenaHud />;
   const corner = 'absolute size-5 border-cyan/50';
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-[95] hidden md:block">
