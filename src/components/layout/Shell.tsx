@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Crosshair, Menu, Plus, Search, X } from 'lucide-react';
+import { Crosshair, Menu, Plus, Search, VolumeX, X } from 'lucide-react';
+import { useMusic } from '../../lib/music';
 import { NAV, MOBILE_PRIMARY } from './nav';
 import { navigate, useNow, useRoute, type Route } from '../../hooks';
 import { useStore, getFocusElapsed } from '../../store/useStore';
@@ -239,6 +240,7 @@ export function TopBar() {
             </button>
           )}
           <SyncIndicator />
+          <MusicButton />
           <button onClick={() => setSearchOpen(true)} className="flex size-9 items-center justify-center rounded-lg border border-line2 text-mute hover:border-line hover:text-ink" aria-label="Поиск" title="Поиск (Ctrl+K)">
             <Search className="size-4" />
           </button>
@@ -263,5 +265,31 @@ export function PageTransition({ children, routeKey }: { children: ReactNode; ro
     >
       {children}
     </motion.div>
+  );
+}
+
+/** Кнопка музыки в шапке: эквалайзер, пока играет; клик — вкл/выкл */
+function MusicButton() {
+  const on = useStore((s) => s.settings.music);
+  const playing = useMusic((s) => s.playing);
+  const label = on ? 'Выключить музыку' : 'Включить музыку';
+  return (
+    <button
+      onClick={() => useStore.getState().updateSettings({ music: !on })}
+      className={cx('flex size-9 items-center justify-center rounded-lg border', on ? 'border-cyan/40 text-cyan' : 'border-line2 text-mute hover:border-line hover:text-ink')}
+      aria-label={label}
+      title={on && !playing ? 'Музыка начнётся после первого клика' : label}
+      aria-pressed={on}
+    >
+      {on ? (
+        <span className="flex h-3.5 items-end gap-[2px]" aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className={cx('w-[2px] bg-current', playing ? 'eq-bar' : 'h-1')} style={{ animationDelay: `${i * 0.17}s` }} />
+          ))}
+        </span>
+      ) : (
+        <VolumeX className="size-4" />
+      )}
+    </button>
   );
 }

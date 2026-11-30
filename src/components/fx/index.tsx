@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useInView, useMotionValue, useSpring } from 'f
 import { useMediaQuery, useReducedMotion } from '../../hooks';
 import { MissionScene, TerrainMap } from './MissionIntro';
 import { sfx } from '../../lib/sfx';
+import { musicStinger } from '../../lib/music';
 
 export const EXPO = [0.16, 1, 0.3, 1] as const;
 export const QUART = [0.76, 0, 0.24, 1] as const;
@@ -576,6 +577,7 @@ export function RouteCurtain({ phase, num, total, title, ru, brief, full = true 
     if (phase !== 'cover') return;
     sfx.whoosh();
     if (!full) return;
+    musicStinger('section');
     const t = window.setTimeout(() => sfx.lock(), 720);
     return () => window.clearTimeout(t);
   }, [phase, full]);

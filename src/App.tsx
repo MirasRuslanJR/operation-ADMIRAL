@@ -6,6 +6,7 @@ import { briefingLines, dayNumber } from './lib/briefing';
 import { DebriefIntro, MissionIntro } from './components/fx/MissionIntro';
 import { fmtMinutes } from './lib/time';
 import { installSoundUnlock, installUiSounds, setSoundEnabled, sfx } from './lib/sfx';
+import { configureMusic, installMusicUnlock, setMusicMode } from './lib/music';
 import { focusSecondsOn, isOpen } from './lib/stats';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop } from './components/fx/scroll';
 import { NAV } from './components/layout/nav';
@@ -187,7 +188,17 @@ export default function App() {
   useEffect(() => {
     installSoundUnlock();
     installUiSounds();
+    installMusicUnlock();
   }, []);
+
+  // Саундтрек: включение, громкость, режим (в фокусе — тише и без ударных)
+  const focusRunning = useStore((s) => !!s.activeFocus);
+  useEffect(() => {
+    configureMusic(settings.music && authStatus === 'signedIn', settings.musicVolume / 100);
+  }, [settings.music, settings.musicVolume, authStatus]);
+  useEffect(() => {
+    setMusicMode(focusRunning ? 'focus' : 'ambient');
+  }, [focusRunning]);
 
   const showApp = hydrated && (!booting || lifting);
 

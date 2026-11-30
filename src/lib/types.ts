@@ -327,6 +327,9 @@ export interface AppSettings {
   sounds: boolean;
   /** Интро разделов и заставки событий */
   cinematics: boolean;
+  music: boolean;
+  /** 0–100 */
+  musicVolume: number;
 }
 
 export interface DayPlanMeta {

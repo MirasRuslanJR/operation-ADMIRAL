@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useReducedMotion } from '../../hooks';
+import { holdBriefing, musicStinger } from '../../lib/music';
 import { sfx } from '../../lib/sfx';
 import { lockScroll, unlockScroll } from './scroll';
 
@@ -160,6 +161,7 @@ export interface MissionSceneProps {
 /** Сам экран брифинга (без логики показа) */
 export function MissionScene({ kicker, code, title, subtitle, lines, objectives = [], footer, sound = true, skipHint }: MissionSceneProps) {
   const reduced = useReducedMotion();
+  useEffect(() => holdBriefing(), []);
   const clock = useClock();
   const [locked, setLocked] = useState(reduced);
   const [lat, setLat] = useState('50.2839');
@@ -167,6 +169,7 @@ export function MissionScene({ kicker, code, title, subtitle, lines, objectives 
 
   useEffect(() => {
     if (sound) sfx.title();
+    musicStinger('mission');
     if (reduced) return;
     const iv = window.setInterval(() => {
       setLat((50 + Math.random() * 0.9).toFixed(4));
@@ -450,6 +453,10 @@ export function DebriefScene({ kicker, title, subtitle, tone = 'ok', stats, obje
   const color = tone === 'warn' ? 'var(--color-warn)' : 'var(--color-cyan)';
   const statsStart = 1.1;
   const objStart = statsStart + stats.length * 0.22 + 0.2;
+  useEffect(() => {
+    musicStinger('victory');
+    return holdBriefing();
+  }, []);
   useEffect(() => {
     if (!sound) return;
     sfx.title();
