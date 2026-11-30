@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Crosshair, Menu, Plus, Search, VolumeX, X } from 'lucide-react';
 import { useMusic } from '../../lib/music';
 import { NAV, MOBILE_PRIMARY } from './nav';
-import { navigate, useNow, useRoute, type Route } from '../../hooks';
+import { navigate, useArena, useNow, useRoute, type Route } from '../../hooks';
+import { ArenaBackground, ArenaEmblem } from '../fx/arena';
 import { useStore, getFocusElapsed } from '../../store/useStore';
 import { useUI } from '../../store/ui';
 import { EASE, cx } from '../ui';
@@ -13,6 +14,8 @@ import { dayStats } from '../../lib/stats';
 import { fmtDate, fmtDuration, fmtTime, fmtWeekday } from '../../lib/time';
 
 export function Background() {
+  const arena = useArena();
+  if (arena) return <ArenaBackground />;
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-bg">
       <div className="drift-a absolute -top-[30%] right-[-10%] h-[80vh] w-[70vw] rounded-full bg-[radial-gradient(closest-side,rgb(var(--blue-rgb)/0.13),transparent)] blur-2xl" />
@@ -24,14 +27,19 @@ export function Background() {
 }
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
+  const arena = useArena();
   return (
     <button onClick={() => navigate('command')} className="flex items-center gap-3 text-left" aria-label="На главную">
+      {arena ? (
+        <ArenaEmblem className="size-9 shrink-0" />
+      ) : (
       <svg viewBox="0 0 40 40" className="size-9 shrink-0">
         <circle cx="20" cy="20" r="18" fill="none" stroke="var(--color-line)" strokeWidth="1.5" />
         <circle cx="20" cy="20" r="12" fill="none" stroke="var(--color-cyan)" strokeWidth="1" strokeDasharray="2 3" opacity="0.8" />
         <path d="M20 5 L23.5 20 L20 35 L16.5 20 Z" fill="var(--color-cyan)" />
         <path d="M20 20 L23.5 20 L20 35 L16.5 20 Z" fill="var(--color-blue)" />
       </svg>
+      )}
       {!collapsed && (
         <div className="min-w-0">
           <div className="font-display text-[17px] leading-4 font-semibold tracking-[0.22em]">ADMIRAL</div>
@@ -77,7 +85,7 @@ export function Sidebar() {
               {isActive && (
                 <motion.span
                   layoutId="nav-active"
-                  className="absolute inset-0 bg-cyan shadow-[0_0_24px_rgb(var(--accent-rgb)/0.35)]"
+                  className="nav-active absolute inset-0 bg-cyan shadow-[0_0_24px_rgb(var(--accent-rgb)/0.35)]"
                   transition={{ type: 'spring', stiffness: 520, damping: 40 }}
                 />
               )}
@@ -255,13 +263,14 @@ export function TopBar() {
 }
 
 export function PageTransition({ children, routeKey }: { children: ReactNode; routeKey: string }) {
+  const arena = useArena();
   return (
     <motion.div
       key={routeKey}
-      initial={{ opacity: 0, y: 80, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
+      initial={arena ? { opacity: 0, x: 90, skewX: -4 } : { opacity: 0, y: 80, scale: 0.985 }}
+      animate={arena ? { opacity: 1, x: 0, skewX: 0 } : { opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.01 } }}
-      transition={{ duration: 1.1, ease: EASE }}
+      transition={{ duration: arena ? 0.7 : 1.1, ease: EASE }}
     >
       {children}
     </motion.div>

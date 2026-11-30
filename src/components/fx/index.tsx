@@ -1,7 +1,8 @@
 import { createElement, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion, useInView, useMotionValue, useSpring } from 'framer-motion';
-import { useMediaQuery, useReducedMotion } from '../../hooks';
+import { useArena, useMediaQuery, useReducedMotion } from '../../hooks';
 import { MissionScene, TerrainMap } from './MissionIntro';
+import { ArenaLoadBar, ArenaMissionScene } from './arena';
 import { sfx } from '../../lib/sfx';
 import { musicStinger } from '../../lib/music';
 
@@ -445,6 +446,15 @@ export function SatMap({ className }: { className?: string }) {
 }
 
 // ───────── Preloader: интро миссии при запуске ─────────
+const ARENA_TIPS = [
+  'Начинай день с самой тяжёлой обязательной задачи — остальное пойдёт легче.',
+  'Фокус-сессия на 45 минут без телефона стоит трёх часов «между делом».',
+  'Не успел — перенеси честно. Перенос лучше, чем тихо забытая задача.',
+  'Еженедельный дебрифинг показывает, где ты теряешь время.',
+  'Маленький шаг каждый день сильнее редкого рывка.',
+  'Импортируй план на неделю целиком — меньше решений каждое утро.',
+];
+
 export function Preloader({
   ready,
   onDone,
@@ -468,6 +478,13 @@ export function Preloader({
   // Строки брифинга фиксируются в момент запуска, чтобы телетайп не перепечатывал их
   const [lines] = useState(briefing);
   const DURATION = 4200;
+  const arena = useArena();
+  const [tip, setTip] = useState(() => Math.floor(Math.random() * ARENA_TIPS.length));
+  useEffect(() => {
+    if (!arena) return;
+    const iv = window.setInterval(() => setTip((i) => (i + 1) % ARENA_TIPS.length), 3200);
+    return () => window.clearInterval(iv);
+  }, [arena]);
 
   useEffect(() => {
     let raf = 0;
@@ -507,6 +524,29 @@ export function Preloader({
 
   const segs = 32;
   const lit = Math.round((count / 100) * segs);
+  if (arena) {
+    return (
+      <motion.div
+        className="fixed inset-0 z-[150] bg-black"
+        onClick={() => ready && setLeaving(true)}
+        data-cursor="пропустить"
+        initial={{ clipPath: 'polygon(-40% 0%, 140% 0%, 140% 100%, -40% 100%)' }}
+        animate={leaving ? { clipPath: 'polygon(-40% 0%, -20% 0%, -40% 100%, -60% 100%)' } : { clipPath: 'polygon(-40% 0%, 140% 0%, 140% 100%, -40% 100%)' }}
+        transition={leaving ? { duration: 0.75, ease: [0.7, 0, 0.2, 1] } : { duration: 0 }}
+      >
+        <ArenaMissionScene
+          kicker="Подготовка к высадке"
+          code="Operation Admiral 2029"
+          title="Операция «Адмирал»"
+          subtitle="Командный центр"
+          lines={lines}
+          objectives={objectives}
+          sound={sound}
+          footer={<ArenaLoadBar count={count} ready={ready} tip={ARENA_TIPS[tip]} />}
+        />
+      </motion.div>
+    );
+  }
   return (
     <motion.div
       className="fixed inset-0 z-[150] bg-black"

@@ -310,6 +310,8 @@ export interface AppSettings {
   timezone: string;
   language: 'ru';
   theme: 'TACTICAL' | 'NIGHT' | 'NAVAL';
+  /** Стиль оформления: OPS — военный, ARENA — арена королевской битвы */
+  style: 'OPS' | 'ARENA';
   animations: 'FULL' | 'REDUCED';
   reducedMotion: 'SYSTEM' | 'ON' | 'OFF';
   scene3d: 'AUTO' | 'ON' | 'OFF';

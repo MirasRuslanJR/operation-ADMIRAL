@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   timezone: DEFAULT_TZ,
   language: 'ru',
   theme: 'TACTICAL',
+  style: 'OPS',
   animations: 'FULL',
   reducedMotion: 'SYSTEM',
   scene3d: 'AUTO',
@@ -138,6 +139,7 @@ export function normalizeData(input: unknown, fromVersion = SCHEMA_VERSION): Per
   };
   // v2: новый визуальный стиль TACTICAL по умолчанию
   if (fromVersion < 2 || !['TACTICAL', 'NIGHT', 'NAVAL'].includes(settings.theme)) settings.theme = 'TACTICAL';
+  if (settings.style !== 'OPS' && settings.style !== 'ARENA') settings.style = 'OPS';
 
   return {
     tasks: arr<Task>(d.tasks).map((t) => normalizeTask(t as never)).filter((t): t is Task => !!t),

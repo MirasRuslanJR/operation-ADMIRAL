@@ -179,11 +179,13 @@ export default function SettingsPage() {
         <Panel delay={0.08}>
           <PanelHeader code="03" title="Внешний вид и анимации" />
           <div className="flex flex-col gap-3 px-4 pb-5 sm:px-5">
+            <StylePicker value={settings.style} onChange={(v) => set({ style: v })} />
             <Toggle checked={settings.sounds} onChange={(v) => set({ sounds: v })} label="Звуки интерфейса" description="Тихие сигналы меню, телетайп в брифингах, звук выполненной задачи." />
-            <Toggle checked={settings.music} onChange={(v) => set({ music: v })} label="Музыка операции" description="Оригинальный синтезированный саундтрек: гул, струнные, тайко и радиопомехи. На заставках нарастает, в фокусе становится тише и без ударных." />
+            <Toggle checked={settings.music} onChange={(v) => set({ music: v })} label="Музыка операции" description={settings.style === 'ARENA' ? 'Оригинальная героическая тема арены: бочка, бас, арпеджио, медь и струнные. На заставках нарастает, в фокусе — тихий пэд без ударных.' : 'Оригинальный синтезированный саундтрек: гул, струнные, тайко и радиопомехи. На заставках нарастает, в фокусе становится тише и без ударных.'} />
             {settings.music && <MusicVolume value={settings.musicVolume} onCommit={(v) => set({ musicVolume: v })} />}
             <Toggle checked={settings.cinematics} onChange={(v) => set({ cinematics: v })} label="Интро и заставки" description="Кинематографичные заставки разделов, брифинги, дебрифинги и «миссия выполнена». Если выключить — останутся быстрые переходы." />
-            <Field label="Тема">
+            {settings.style === 'OPS' && (
+            <Field label="Палитра">
               <Segmented
                 value={settings.theme}
                 onChange={(v) => set({ theme: v })}
@@ -194,6 +196,7 @@ export default function SettingsPage() {
                 ]}
               />
             </Field>
+            )}
             <Field label="Анимации">
               <Segmented
                 value={settings.animations}
@@ -394,5 +397,47 @@ function MusicVolume({ value, onCommit }: { value: number; onCommit: (v: number)
         }}
       />
     </Field>
+  );
+}
+
+/** Выбор стиля оформления: две карточки-превью */
+function StylePicker({ value, onChange }: { value: AppSettings['style']; onChange: (v: AppSettings['style']) => void }) {
+  const card = 'group relative flex min-h-[132px] flex-col justify-end overflow-hidden border p-3.5 pt-11 text-left transition-[border-color,transform] duration-300 hover:-translate-y-0.5';
+  return (
+    <div>
+      <div className="label mb-2">Стиль оформления</div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
+        <button type="button" aria-pressed={value === 'OPS'} onClick={() => onChange('OPS')} className={`${card} ${value === 'OPS' ? 'border-[#b8e04a]' : 'border-line hover:border-[#b8e04a]/50'}`} style={{ background: 'linear-gradient(160deg,#121a11,#070906)' }}>
+          <svg viewBox="0 0 300 130" preserveAspectRatio="none" className="absolute inset-0 size-full opacity-60" aria-hidden>
+            {[20, 34, 48, 62].map((r) => (
+              <ellipse key={r} cx="215" cy="55" rx={r * 1.5} ry={r} fill="none" stroke="#b8e04a" strokeOpacity="0.22" />
+            ))}
+            <path d="M200 40 h-8 v8 M230 40 h8 v8 M200 70 h-8 v-8 M230 70 h8 v-8" stroke="#b8e04a" fill="none" />
+          </svg>
+          <span className="absolute top-3 left-3.5 font-mono text-[9px] tracking-[0.25em] text-[#b8e04a]">// CLASSIFIED</span>
+          <span className="relative text-[22px] font-semibold tracking-[0.12em] text-[#e6ecdb] uppercase" style={{ fontFamily: "'Oswald Variable', sans-serif" }}>
+            Операция
+          </span>
+          <span className="relative text-[12px] text-[#909b85]">Военный брифинг, спутниковые карты, тайко и рог</span>
+          {value === 'OPS' && <span className="absolute top-3 right-3 font-mono text-[10px] tracking-[0.2em] text-[#b8e04a]">● ВЫБРАН</span>}
+        </button>
+        <button type="button" aria-pressed={value === 'ARENA'} onClick={() => onChange('ARENA')} className={`${card} ${value === 'ARENA' ? 'border-[#f2402f]' : 'border-line hover:border-[#f2402f]/50'}`} style={{ background: 'linear-gradient(160deg,#1b1e25,#0a0b0e)' }}>
+          <span className="absolute inset-y-0 -left-6 w-[55%] -skew-x-[16deg] bg-gradient-to-br from-[#f2402f]/70 to-[#f2402f]/5 transition-transform duration-500 group-hover:translate-x-3" aria-hidden />
+          <span className="absolute inset-y-0 left-[46%] w-[2px] -skew-x-[16deg] bg-white/60" aria-hidden />
+          <span className="absolute top-3 left-3.5 bg-white px-2 py-0.5 text-[9px] font-bold tracking-[0.2em] text-[#0a0b0e] uppercase [clip-path:polygon(5px_0,100%_0,calc(100%-5px)_100%,0_100%)]" style={{ fontFamily: "'Roboto Condensed Variable', sans-serif" }}>
+            Новый сезон
+          </span>
+          <span className="relative text-[26px] leading-none font-black tracking-[0.02em] text-white uppercase italic" style={{ fontFamily: "'Roboto Condensed Variable', sans-serif" }}>
+            Арена
+          </span>
+          <span className="relative mt-1 text-[12px] text-white/70">Королевская битва: красные срезы, курсив, экран победы, электро-оркестр</span>
+          {value === 'ARENA' && (
+            <span className="absolute top-3 right-3 text-[10px] font-bold tracking-[0.2em] text-[#f2402f]" style={{ fontFamily: "'Roboto Condensed Variable', sans-serif" }}>
+              ● ВЫБРАН
+            </span>
+          )}
+        </button>
+      </div>
+    </div>
   );
 }

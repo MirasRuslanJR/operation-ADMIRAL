@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 export type SceneState = 'ACTIVE' | 'COMPLETE' | 'NEUTRAL' | 'WARNING';
 
-export type SceneTheme = 'TACTICAL' | 'NIGHT' | 'NAVAL';
+export type SceneTheme = 'TACTICAL' | 'NIGHT' | 'NAVAL' | 'ARENA';
 
 interface Palette {
   state: Record<SceneState, string>;
@@ -20,6 +20,17 @@ interface Palette {
 }
 
 const PALETTES: Record<SceneTheme, Palette> = {
+  ARENA: {
+    state: { ACTIVE: '#F2402F', COMPLETE: '#FFB22E', NEUTRAL: '#8a8580', WARNING: '#F2402F' },
+    warn: '#FFB22E',
+    secondary: '#3FB0FF',
+    base: '#0e0f13',
+    metal: '#17191f',
+    dim: '#2e313a',
+    fog: '#0A0B0E',
+    particles: '#FF7A45',
+    grid: ['#3a2422', '#16171c'],
+  },
   TACTICAL: {
     state: { ACTIVE: '#B8E04A', COMPLETE: '#62E39A', NEUTRAL: '#7F8C72', WARNING: '#B8E04A' },
     warn: '#E8AD45',

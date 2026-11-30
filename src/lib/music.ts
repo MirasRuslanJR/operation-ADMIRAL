@@ -1,11 +1,13 @@
-// Оригинальный генеративный саундтрек в духе военного кино-эмбиента.
-// Полностью синтезируется в Web Audio: никаких аудиофайлов и чужих мелодий.
-// Слои: низкий гул, струнные пэды, остинато, тайко, тиканье, рог, радиопомехи.
+// Оригинальный генеративный саундтрек. Полностью синтезируется в Web Audio:
+// никаких аудиофайлов и чужих мелодий. Две партитуры под два стиля оформления:
+//  OPS   — военный кино-эмбиент: гул, струнные пэды, остинато, тайко, тиканье, рог, радиопомехи.
+//  ARENA — героический электро-оркестр: бочка с «качанием», бас, арпеджио, медь, спиккато, клэп.
 // Режимы: ambient (фон приложения), briefing (заставки, загрузка), focus (тихо, для концентрации).
 import { create } from 'zustand';
 
 export type MusicMode = 'ambient' | 'briefing' | 'focus';
 export type Stinger = 'mission' | 'victory' | 'section';
+export type MusicStyle = 'OPS' | 'ARENA';
 
 type Layer = 'drone' | 'pad' | 'ostinato' | 'taiko' | 'ticks' | 'horn' | 'radio';
 
@@ -16,7 +18,8 @@ const MIX: Record<MusicMode, Record<Layer, number>> = {
 };
 
 const BPM = 84;
-const STEP = 60 / BPM / 4; // шестнадцатая
+const OPS_STEP = 60 / BPM / 4; // шестнадцатая
+let STEP = OPS_STEP;
 const STEPS_PER_CHORD = 32; // 2 такта
 
 /** Аккорды ре-минора: корень для баса/остинато и голоса пэда */
@@ -65,6 +68,9 @@ let volume = 0.5;
 let baseMode: MusicMode = 'ambient';
 let boosts = 0;
 let current: MusicMode = 'ambient';
+let style: MusicStyle = 'OPS';
+let switching = 0;
+let dry: GainNode | null = null;
 
 export const useMusic = create<{ playing: boolean }>()(() => ({ playing: false }));
 
@@ -114,10 +120,35 @@ function build(): boolean {
 
   (Object.keys(MIX.ambient) as Layer[]).forEach((k) => {
     const g = a.createGain();
-    g.gain.value = MIX[current][k];
+    g.gain.value = style === 'OPS' ? MIX[current][k] : 0;
     g.connect(bus!);
     layers[k] = g;
   });
+
+  // ARENA: сухая шина для ударных и «качание» (сайдчейн) для мелодических слоёв
+  dry = a.createGain();
+  dry.connect(comp);
+  const drySend = a.createGain();
+  drySend.gain.value = 0.22;
+  dry.connect(drySend).connect(rev);
+  duck = a.createGain();
+  duck.connect(bus);
+  arpDelay = a.createDelay(1);
+  arpDelay.delayTime.value = (60 / ARENA_BPM) * 0.75;
+  const fb = a.createGain();
+  fb.gain.value = 0.32;
+  const dlp = a.createBiquadFilter();
+  dlp.type = 'lowpass';
+  dlp.frequency.value = 2600;
+  arpDelay.connect(dlp).connect(fb).connect(arpDelay);
+  dlp.connect(duck);
+  (Object.keys(ARENA_MIX.ambient) as ArenaLayer[]).forEach((k) => {
+    const g = a.createGain();
+    g.gain.value = style === 'ARENA' ? ARENA_MIX[current][k] : 0;
+    g.connect(DUCKED.includes(k) ? duck! : k === 'kick' || k === 'hats' || k === 'bass' ? dry! : bus!);
+    arena[k] = g;
+  });
+  arena.arp.connect(arpDelay);
   return true;
 }
 
@@ -325,6 +356,7 @@ function stopDrone(at: number) {
 
 // ───────── Секвенсор ─────────
 function scheduleStep(s: number, t: number) {
+  if (style === 'ARENA') return arenaStep(s, t);
   const mode = current;
   const cycle = Math.floor(s / (STEPS_PER_CHORD * 4));
   const prog = mode === 'briefing' || cycle % 2 === 1 ? TENSION : DRIFT;
@@ -387,7 +419,9 @@ function pump() {
 function applyMix(fade = 2.2) {
   if (!ctx) return;
   const t = ctx.currentTime;
-  (Object.keys(layers) as Layer[]).forEach((k) => layers[k].gain.setTargetAtTime(MIX[current][k], t, fade / 3));
+  const ops = style === 'OPS';
+  (Object.keys(layers) as Layer[]).forEach((k) => layers[k].gain.setTargetAtTime(ops ? MIX[current][k] : 0, t, fade / 3));
+  (Object.keys(arena) as ArenaLayer[]).forEach((k) => arena[k].gain.setTargetAtTime(ops ? 0 : ARENA_MIX[current][k], t, fade / 3));
 }
 
 function updateMode() {
@@ -404,8 +438,9 @@ function start() {
   current = boosts > 0 ? 'briefing' : baseMode;
   applyMix(0.01);
   step = 0;
+  STEP = style === 'ARENA' ? ARENA_STEP : OPS_STEP;
   nextTime = ctx.currentTime + 0.12;
-  startDrone();
+  if (style === 'OPS') startDrone();
   master.gain.cancelScheduledValues(ctx.currentTime);
   master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
   master.gain.linearRampToValueAtTime(volume * 0.95, ctx.currentTime + 2.5);
@@ -418,6 +453,8 @@ function stop() {
   if (!timer || !ctx || !master) return;
   window.clearInterval(timer);
   timer = 0;
+  window.clearTimeout(switching);
+  switching = 0;
   const t = ctx.currentTime;
   master.gain.cancelScheduledValues(t);
   master.gain.setValueAtTime(master.gain.value, t);
@@ -451,6 +488,39 @@ export function installMusicUnlock() {
   window.addEventListener('keydown', unlock);
 }
 
+/** Сменить партитуру под стиль оформления: короткое затухание и старт новой темы */
+export function setMusicStyle(next: MusicStyle) {
+  if (next === style) return;
+  if (!timer || !ctx || !master) {
+    style = next;
+    STEP = style === 'ARENA' ? ARENA_STEP : OPS_STEP;
+    applyMix(0.01);
+    return;
+  }
+  const a = ctx;
+  const m = master;
+  const t = a.currentTime;
+  m.gain.cancelScheduledValues(t);
+  m.gain.setValueAtTime(m.gain.value, t);
+  m.gain.linearRampToValueAtTime(0, t + 0.6);
+  window.clearTimeout(switching);
+  switching = window.setTimeout(() => {
+    switching = 0;
+    if (!timer) return;
+    const now = a.currentTime;
+    stopDrone(now);
+    style = next;
+    STEP = style === 'ARENA' ? ARENA_STEP : OPS_STEP;
+    step = 0;
+    nextTime = now + 0.1;
+    applyMix(0.01);
+    if (style === 'OPS') startDrone();
+    m.gain.cancelScheduledValues(now);
+    m.gain.setValueAtTime(0, now);
+    m.gain.linearRampToValueAtTime(volume * 0.95, now + 1.8);
+  }, 700);
+}
+
 export function setMusicMode(mode: MusicMode) {
   baseMode = mode;
   updateMode();
@@ -474,6 +544,7 @@ export function musicStinger(kind: Stinger) {
   if (!timer || !ctx || !stingBus) return;
   const a = ctx;
   const t = a.currentTime + 0.03;
+  if (style === 'ARENA') return arenaStinger(kind, t);
   if (kind === 'section') {
     taiko(t, 0.7, stingBus);
     return;
@@ -526,4 +597,422 @@ export function musicLevel(): { rms: number; peak: number; mode: MusicMode; stat
     peak = Math.max(peak, Math.abs(x));
   }
   return { rms: Math.sqrt(sum / d.length), peak, mode: current, state: ctx.state };
+}
+
+// ═════════════════════════════════════════════════════════════
+// ARENA — героическая электро-оркестровая партитура (до-минор, 100 BPM)
+// ═════════════════════════════════════════════════════════════
+type ArenaLayer = 'pad' | 'bass' | 'arp' | 'strings' | 'kick' | 'snare' | 'hats' | 'brass' | 'fx';
+const DUCKED: ArenaLayer[] = ['pad', 'arp', 'strings'];
+
+const ARENA_MIX: Record<MusicMode, Record<ArenaLayer, number>> = {
+  ambient: { pad: 0.6, bass: 0.55, arp: 0.5, strings: 0.3, kick: 0.5, snare: 0.4, hats: 0.35, brass: 0.5, fx: 0.5 },
+  briefing: { pad: 0.65, bass: 0.8, arp: 0.6, strings: 0.75, kick: 0.85, snare: 0.75, hats: 0.6, brass: 0.65, fx: 0.7 },
+  focus: { pad: 0.85, bass: 0.32, arp: 0.45, strings: 0, kick: 0, snare: 0, hats: 0.06, brass: 0, fx: 0 },
+};
+
+const ARENA_BPM = 100;
+const ARENA_STEP = 60 / ARENA_BPM / 4;
+const ARENA_CHORD_STEPS = 32;
+
+const A_CM: Chord = { root: 36, pad: [55, 60, 63, 67] };
+const A_AB: Chord = { root: 32, pad: [56, 60, 63, 68] };
+const A_EB: Chord = { root: 39, pad: [55, 58, 63, 67] };
+const A_BB: Chord = { root: 34, pad: [53, 58, 62, 65] };
+const A_FM: Chord = { root: 41, pad: [56, 60, 65, 68] };
+const A_G: Chord = { root: 43, pad: [55, 59, 62, 67] };
+const HERO = [A_CM, A_AB, A_EB, A_BB];
+const BATTLE = [A_CM, A_AB, A_FM, A_G];
+
+// Оригинальная тема меди: «зов» на до-миноре и ответ на ля-бемоль мажоре (ноты, доли)
+const CALL: [number, number][] = [
+  [67, 1.5],
+  [72, 0.5],
+  [72, 1],
+  [74, 1],
+  [75, 2],
+  [74, 1],
+  [70, 1],
+];
+const ANSWER: [number, number][] = [
+  [72, 1.5],
+  [68, 0.5],
+  [68, 1],
+  [70, 1],
+  [72, 3],
+  [67, 1],
+];
+const ARP = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 2];
+
+const arena = {} as Record<ArenaLayer, GainNode>;
+let duck: GainNode | null = null;
+let arpDelay: DelayNode | null = null;
+
+function kick(t: number, vel: number, dest: AudioNode = arena.kick) {
+  const a = ctx!;
+  const o = a.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(165, t);
+  o.frequency.exponentialRampToValueAtTime(46, t + 0.1);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.95 * vel, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+  o.connect(g).connect(dest);
+  o.start(t);
+  o.stop(t + 0.55);
+  const n = noiseSrc(t, 0.03);
+  const hp = a.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 3000;
+  const ng = a.createGain();
+  ng.gain.setValueAtTime(0.12 * vel, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.02);
+  n.connect(hp).connect(ng).connect(dest);
+  // «Качание» мелодических слоёв от бочки
+  if (duck && dest === arena.kick) {
+    duck.gain.cancelScheduledValues(t);
+    duck.gain.setValueAtTime(0.32, t);
+    duck.gain.linearRampToValueAtTime(1, t + 0.28);
+  }
+}
+
+function snare(t: number, vel: number, dest: AudioNode = arena.snare) {
+  const a = ctx!;
+  // Клэп: три быстрых всплеска шума
+  for (const [off, lv] of [
+    [0, 0.6],
+    [0.011, 0.5],
+    [0.022, 1],
+  ] as [number, number][]) {
+    const n = noiseSrc(t + off, 0.25);
+    const bp = a.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1700;
+    bp.Q.value = 0.9;
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t + off);
+    g.gain.exponentialRampToValueAtTime(0.26 * vel * lv, t + off + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + off + (lv === 1 ? 0.2 : 0.012));
+    n.connect(bp).connect(g).connect(dest);
+  }
+  const o = a.createOscillator();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(210, t);
+  o.frequency.exponentialRampToValueAtTime(150, t + 0.1);
+  const og = a.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.2 * vel, t + 0.003);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  o.connect(og).connect(dest);
+  o.start(t);
+  o.stop(t + 0.14);
+}
+
+function hat(t: number, vel: number, open = false) {
+  const a = ctx!;
+  const len = open ? 0.16 : 0.035;
+  const n = noiseSrc(t, len + 0.02);
+  const hp = a.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 7500;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.1 * vel, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  n.connect(hp).connect(g).connect(arena.hats);
+}
+
+function crash(t: number, vel: number, dest: AudioNode = arena.fx) {
+  const a = ctx!;
+  const n = noiseSrc(t, 2.6);
+  const hp = a.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 4200;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.09 * vel, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+  n.connect(hp).connect(g).connect(dest);
+}
+
+function riser(t: number, dur: number, vel: number, dest: AudioNode = arena.fx) {
+  const a = ctx!;
+  const n = noiseSrc(t, dur + 0.05);
+  const bp = a.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 1.2;
+  bp.frequency.setValueAtTime(400, t);
+  bp.frequency.exponentialRampToValueAtTime(7000, t + dur);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.12 * vel, t + dur * 0.95);
+  g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+  n.connect(bp).connect(g).connect(dest);
+  const o = a.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(180, t);
+  o.frequency.exponentialRampToValueAtTime(1400, t + dur);
+  const lp = a.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 2200;
+  const og = a.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.025 * vel, t + dur * 0.95);
+  og.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+  o.connect(lp).connect(og).connect(dest);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+function supersaw(t: number, dur: number, midi: number, dest: AudioNode, level: number, cutoff = 1500, release = 1.2) {
+  const a = ctx!;
+  const f = a.createBiquadFilter();
+  f.type = 'lowpass';
+  f.Q.value = 0.7;
+  f.frequency.setValueAtTime(cutoff * 0.4, t);
+  f.frequency.linearRampToValueAtTime(cutoff, t + Math.min(1.2, dur * 0.4));
+  const g = a.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(level, t + Math.min(0.9, dur * 0.3));
+  g.gain.setValueAtTime(level, t + dur);
+  g.gain.linearRampToValueAtTime(0, t + dur + release);
+  for (const det of [-14, 0, 12]) {
+    const o = a.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = mtof(midi);
+    o.detune.value = det;
+    o.connect(f);
+    o.start(t);
+    o.stop(t + dur + release + 0.05);
+  }
+  f.connect(g).connect(dest);
+}
+
+function bassNote(t: number, midi: number, vel: number) {
+  const a = ctx!;
+  const f = a.createBiquadFilter();
+  f.type = 'lowpass';
+  f.Q.value = 3;
+  f.frequency.setValueAtTime(200 + 700 * vel, t);
+  f.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.2 * vel, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  for (const [type, m] of [
+    ['sawtooth', midi],
+    ['square', midi - 12],
+  ] as [OscillatorType, number][]) {
+    const o = a.createOscillator();
+    o.type = type;
+    o.frequency.value = mtof(m);
+    o.connect(f);
+    o.start(t);
+    o.stop(t + 0.26);
+  }
+  f.connect(g).connect(arena.bass);
+}
+
+function arpNote(t: number, midi: number, cutoff: number, vel: number) {
+  const a = ctx!;
+  const o = a.createOscillator();
+  o.type = 'square';
+  o.frequency.value = mtof(midi);
+  const f = a.createBiquadFilter();
+  f.type = 'lowpass';
+  f.Q.value = 5;
+  f.frequency.setValueAtTime(cutoff, t);
+  f.frequency.exponentialRampToValueAtTime(Math.max(200, cutoff * 0.25), t + 0.12);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.06 * vel, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  o.connect(f).connect(g).connect(arena.arp);
+  o.start(t);
+  o.stop(t + 0.16);
+}
+
+function spiccato(t: number, midi: number, vel: number) {
+  const a = ctx!;
+  const bp = a.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 1100;
+  bp.Q.value = 0.8;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.07 * vel, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  for (const det of [-8, 8]) {
+    const o = a.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = mtof(midi);
+    o.detune.value = det;
+    o.connect(bp);
+    o.start(t);
+    o.stop(t + 0.18);
+  }
+  bp.connect(g).connect(arena.strings);
+}
+
+function brassNote(t: number, midi: number, dur: number, level = 0.045, dest: AudioNode = arena.brass) {
+  const a = ctx!;
+  const f = a.createBiquadFilter();
+  f.type = 'lowpass';
+  f.Q.value = 1.4;
+  f.frequency.setValueAtTime(300, t);
+  f.frequency.linearRampToValueAtTime(2400, t + 0.07);
+  f.frequency.linearRampToValueAtTime(1500, t + 0.3);
+  f.frequency.linearRampToValueAtTime(700, t + dur + 0.4);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(level, t + 0.05);
+  g.gain.setValueAtTime(level, t + dur);
+  g.gain.linearRampToValueAtTime(0, t + dur + 0.45);
+  const vib = a.createOscillator();
+  vib.frequency.value = 5.2;
+  const vd = a.createGain();
+  vd.gain.setValueAtTime(0, t);
+  vd.gain.linearRampToValueAtTime(dur > 0.8 ? 9 : 0, t + Math.min(dur, 0.8));
+  vib.connect(vd);
+  vib.start(t);
+  vib.stop(t + dur + 0.5);
+  for (const [type, m, det] of [
+    ['sawtooth', midi, -6],
+    ['sawtooth', midi, 7],
+    ['sawtooth', midi - 12, 0],
+    ['square', midi - 5, 0],
+  ] as [OscillatorType, number, number][]) {
+    const o = a.createOscillator();
+    o.type = type;
+    o.frequency.value = mtof(m);
+    o.detune.value = det;
+    vd.connect(o.detune);
+    const og = a.createGain();
+    og.gain.value = type === 'square' ? 0.35 : 1;
+    o.connect(og).connect(f);
+    o.start(t);
+    o.stop(t + dur + 0.5);
+  }
+  f.connect(g).connect(dest);
+}
+
+function playPhrase(t: number, phrase: [number, number][]) {
+  const beat = ARENA_STEP * 4;
+  let off = 0;
+  for (const [m, beats] of phrase) {
+    brassNote(t + off, m, beats * beat * 0.9);
+    off += beats * beat;
+  }
+}
+
+function arenaStep(s: number, t: number) {
+  const mode = current;
+  const cycleLen = ARENA_CHORD_STEPS * 4;
+  const cycle = Math.floor(s / cycleLen);
+  const prog = cycle % 2 === 1 ? BATTLE : HERO;
+  const chord = prog[Math.floor(s / ARENA_CHORD_STEPS) % 4];
+  const inChord = s % ARENA_CHORD_STEPS;
+  const inBar = s % 16;
+  const inCycle = s % cycleLen;
+  const full = mode === 'briefing';
+
+  // Пэд и бас-подложка
+  if (inChord === 0) {
+    const dur = ARENA_CHORD_STEPS * ARENA_STEP;
+    for (const m of chord.pad) supersaw(t, dur, m, arena.pad, 0.022, mode === 'focus' ? 900 : 1700);
+    supersaw(t, dur, chord.root + 12, arena.pad, 0.018, 500);
+  }
+  if (inCycle === 0 && s > 0) crash(t, full ? 1 : 0.6);
+
+  // Арпеджио: фильтр раскрывается за цикл
+  const sweep = 0.5 - 0.5 * Math.cos((2 * Math.PI * inCycle) / cycleLen);
+  const tones = [chord.pad[1], chord.pad[2], chord.pad[3], chord.pad[1] + 12];
+  const cutoff = mode === 'focus' ? 600 + sweep * 700 : 900 + sweep * 2600;
+  if (mode !== 'focus' || inBar % 2 === 0) arpNote(t, tones[ARP[inBar]], cutoff, inBar % 4 === 0 ? 1 : 0.7);
+
+  // Бас
+  if (mode === 'focus') {
+    if (inBar === 0 || inBar === 8) bassNote(t, chord.root + 12, 0.7);
+  } else if ([0, 3, 4, 6, 8, 11, 12, 14].includes(inBar)) {
+    bassNote(t, inBar === 6 || inBar === 14 ? chord.root + 24 : chord.root + 12, inBar % 4 === 0 ? 1 : 0.75);
+  }
+
+  // Ударные
+  const lastBarOfCycle = inCycle >= cycleLen - 16;
+  if (mode === 'briefing') {
+    if (inBar % 4 === 0) kick(t, 1);
+    if (inBar === 4 || inBar === 12) snare(t, 1);
+    if (lastBarOfCycle && inBar >= 8) snare(t, 0.35 + (inBar - 8) * 0.08);
+    hat(t, inBar % 4 === 2 ? 1 : 0.45, inBar % 4 === 2);
+  } else if (mode === 'ambient') {
+    if (inBar === 0 || inBar === 10) kick(t, 0.95);
+    if (inBar === 8) snare(t, 0.9);
+    if (inBar % 4 === 2) hat(t, 0.8, inBar === 14);
+  } else if (inBar === 0 && duck) {
+    duck.gain.cancelScheduledValues(t);
+    duck.gain.setValueAtTime(1, t);
+  }
+  if (mode !== 'focus' && inCycle === cycleLen - 16) riser(t, 16 * ARENA_STEP, full ? 1 : 0.55);
+
+  // Спиккато струнных восьмыми
+  if (mode !== 'focus' && inBar % 2 === 0) {
+    const order = [0, 2, 1, 2, 0, 3, 1, 2];
+    spiccato(t, chord.pad[order[inBar / 2]] - 12, inBar % 8 === 0 ? 1 : 0.7);
+  }
+
+  // Медь: зов на первом аккорде, ответ на втором (в фоне через цикл, на брифинге каждый цикл)
+  if (mode !== 'focus' && (full || cycle % 2 === 0) && s > 0) {
+    if (inCycle === 0) playPhrase(t, CALL);
+    if (inCycle === ARENA_CHORD_STEPS) playPhrase(t, ANSWER);
+  }
+}
+
+function arenaStinger(kind: Stinger, t: number) {
+  const a = ctx!;
+  const out = stingBus!;
+  if (kind === 'section') {
+    riser(t, 0.32, 0.8, out);
+    kick(t + 0.34, 0.9, out);
+    crash(t + 0.34, 0.7, out);
+    return;
+  }
+  if (kind === 'mission') {
+    riser(t, 1.15, 1.2, out);
+    // Нарастающая дробь
+    for (let i = 0; i < 12; i++) snare(t + 0.3 + i * 0.07, 0.2 + i * 0.06, out);
+    const hit = t + 1.18;
+    kick(hit, 1.2, out);
+    crash(hit, 1.2, out);
+    const sub = a.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(72, hit);
+    sub.frequency.exponentialRampToValueAtTime(30, hit + 1.6);
+    const sg = a.createGain();
+    sg.gain.setValueAtTime(0.3, hit);
+    sg.gain.exponentialRampToValueAtTime(0.0001, hit + 1.7);
+    sub.connect(sg).connect(out);
+    sub.start(hit);
+    sub.stop(hit + 1.75);
+    for (const m of [48, 55, 60, 63, 67]) brassNote(hit, m, 0.55, 0.04, out);
+    return;
+  }
+  // victory: фанфара в до-мажоре — светлое разрешение минорной темы
+  kick(t, 1, out);
+  crash(t, 1, out);
+  [60, 64, 67, 72].forEach((m, i) => brassNote(t + i * 0.13, m, 0.12, 0.045, out));
+  for (const m of [60, 64, 67, 72, 76]) brassNote(t + 0.55, m, 2.2, 0.03, out);
+  kick(t + 0.55, 0.9, out);
+  for (const m of [84, 91]) {
+    const o = a.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = mtof(m);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0, t + 0.55);
+    g.gain.linearRampToValueAtTime(0.016, t + 1.2);
+    g.gain.linearRampToValueAtTime(0, t + 4.5);
+    o.connect(g).connect(out);
+    o.start(t + 0.55);
+    o.stop(t + 4.6);
+  }
 }

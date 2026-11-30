@@ -123,3 +123,8 @@ export function navigate(route: Route, query?: Record<string, string>) {
   const next = `#/${route === 'command' ? '' : route}${qs}`;
   if (window.location.hash !== next) window.location.hash = next;
 }
+
+/** Включён ли стиль «Арена» */
+export function useArena(): boolean {
+  return useStore((s) => s.settings.style === 'ARENA');
+}
