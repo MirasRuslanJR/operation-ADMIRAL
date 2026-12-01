@@ -10,6 +10,7 @@ import {
   Repeat,
   Settings,
   Target,
+  Trophy,
   type LucideIcon,
 } from 'lucide-react';
 import type { Route } from '../../hooks';
@@ -26,6 +27,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { route: 'command', label: 'COMMAND CENTER', ru: 'Командный центр', icon: Compass, brief: 'Общая обстановка: все фронты, прогресс операции и приоритеты' },
   { route: 'today', label: 'TODAY', ru: 'Сегодня', icon: ListChecks, brief: 'Приказы дня: обязательные задачи и график на сегодня' },
+  { route: 'progress', label: 'PROGRESS', ru: 'Прогресс', icon: Trophy, brief: 'Звание, сезон, серия дней и испытания недели' },
   { route: 'tasks', label: 'TASKS', ru: 'Задачи', icon: ListTodo, brief: 'Реестр задач операции: фильтры, статусы и сроки' },
   { route: 'calendar', label: 'CALENDAR', ru: 'Календарь', icon: CalendarDays, brief: 'Оперативная карта времени: события и задачи по дням' },
   { route: 'goals', label: 'GOALS', ru: 'Цели', icon: Target, brief: 'Стратегические цели и этапы до 31.05.2029' },

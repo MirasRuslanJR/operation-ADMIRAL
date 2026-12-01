@@ -95,7 +95,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <PageHeader code="11 · SETTINGS" title="Settings" subtitle="Изменения сохраняются автоматически." />
+      <PageHeader code="12 · SETTINGS" title="Settings" subtitle="Изменения сохраняются автоматически." />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
         <Panel>
           <PanelHeader code="01" title="Операция" />

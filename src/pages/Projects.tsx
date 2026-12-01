@@ -47,7 +47,7 @@ export default function Projects() {
   return (
     <div>
       <PageHeader
-        code="06 · PROJECTS"
+        code="07 · PROJECTS"
         title="Projects"
         subtitle="Хакатоны, игры, веб-разработка, программные продукты, олимпиадные проекты."
         right={

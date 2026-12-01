@@ -312,6 +312,10 @@ export interface AppSettings {
   theme: 'TACTICAL' | 'NIGHT' | 'NAVAL';
   /** Стиль оформления: OPS — военный, ARENA — арена королевской битвы */
   style: 'OPS' | 'ARENA';
+  /** Награды сезонов: id цвета, эмблемы и музыкальной темы ('DEFAULT' — стандартные) */
+  accent: string;
+  emblem: string;
+  musicTheme: string;
   animations: 'FULL' | 'REDUCED';
   reducedMotion: 'SYSTEM' | 'ON' | 'OFF';
   scene3d: 'AUTO' | 'ON' | 'OFF';

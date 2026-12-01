@@ -21,7 +21,7 @@ export default function Analytics() {
   return (
     <div>
       <PageHeader
-        code="07 · ANALYTICS"
+        code="08 · ANALYTICS"
         title="Analytics"
         subtitle="Только реальные данные. При нехватке данных показатели не рассчитываются."
         right={

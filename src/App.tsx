@@ -7,7 +7,9 @@ import { DebriefIntro, MissionIntro } from './components/fx/MissionIntro';
 import { ArenaBanner, ArenaCurtain, ArenaHud } from './components/fx/arena';
 import { fmtMinutes } from './lib/time';
 import { installSoundUnlock, installUiSounds, setSfxStyle, setSoundEnabled, sfx } from './lib/sfx';
-import { configureMusic, installMusicUnlock, setMusicMode, setMusicStyle } from './lib/music';
+import { configureMusic, installMusicUnlock, setMusicMode, setMusicStyle, setMusicTheme } from './lib/music';
+import { rewardById, taskXp, XP_RULES } from './lib/progress';
+import { useProgress } from './components/progress/useProgress';
 import { focusSecondsOn, isOpen } from './lib/stats';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop } from './components/fx/scroll';
 import { NAV } from './components/layout/nav';
@@ -22,10 +24,11 @@ import { FocusMode } from './components/FocusMode';
 import { NotificationCenter } from './components/NotificationCenter';
 import { useArena, useReducedMotion, useRoute } from './hooks';
 import { useStore } from './store/useStore';
-import { playCinematic, useCinema, useUI } from './store/ui';
+import { playCinematic, toast, useCinema, useUI } from './store/ui';
 import { requestPersistentStorage } from './lib/storage';
 import CommandCenter from './pages/CommandCenter';
 import Today from './pages/Today';
+import Progress from './pages/Progress';
 import Tasks from './pages/Tasks';
 import CalendarPage from './pages/Calendar';
 import Goals from './pages/Goals';
@@ -39,6 +42,7 @@ import SettingsPage from './pages/Settings';
 const PAGES = {
   command: CommandCenter,
   today: Today,
+  progress: Progress,
   tasks: Tasks,
   calendar: CalendarPage,
   goals: Goals,
@@ -53,6 +57,7 @@ const PAGES = {
 const TITLES: Record<string, string> = {
   command: 'Command Center',
   today: 'Today',
+  progress: 'Progress',
   tasks: 'Tasks',
   calendar: 'Calendar',
   goals: 'Goals',
@@ -187,6 +192,22 @@ export default function App() {
   const orders = tasks.filter((t) => t.date === np.date && t.kind === 'REQUIRED' && isOpen(t)).map((t) => t.title);
   const preloaderObjectives = hydrated ? (orders.length ? orders : ['Обязательных задач на сегодня нет', 'Импортировать план или добавить задачи']) : [];
 
+  // Награды сезонов: цвет акцента и музыкальная тема
+  useEffect(() => {
+    const el = document.documentElement;
+    for (const v of ['--color-cyan', '--accent-rgb', '--color-on-accent']) el.style.removeProperty(v);
+    el.style.setProperty('--style-accent', getComputedStyle(el).getPropertyValue('--color-cyan').trim());
+    const r = rewardById(settings.accent);
+    if (r?.kind === 'accent' && r.hex && r.rgb) {
+      el.style.setProperty('--color-cyan', r.hex);
+      el.style.setProperty('--accent-rgb', r.rgb);
+      if (r.onAccent) el.style.setProperty('--color-on-accent', r.onAccent);
+    }
+  }, [settings.accent, theme, style]);
+  useEffect(() => {
+    setMusicTheme(settings.musicTheme);
+  }, [settings.musicTheme]);
+
   // Звуки интерфейса
   useEffect(() => {
     setSoundEnabled(settings.sounds && !reduced);
@@ -259,6 +280,7 @@ export default function App() {
         </>
       )}
       {showApp && <ObjectiveWatcher />}
+      {showApp && <ProgressWatcher />}
       {showApp && !booting && <CinemaHost />}
       {showApp && <HudFrame />}
       {booting && <Preloader ready={hydrated} onLeave={() => setLifting(true)} onDone={finishBoot} briefing={briefing} objectives={preloaderObjectives} sound={settings.sounds} />}
@@ -309,7 +331,7 @@ function ObjectiveWatcher() {
       const recent = Date.now() - new Date(a.at).getTime() < 15_000;
       if (a.type === 'TASK_COMPLETED') {
         const t = st.tasks.find((x) => x.id === a.entityId);
-        fresh.push({ id: a.id, kicker: 'ЗАДАЧА ВЫПОЛНЕНА', title: 'Objective complete', sub: t?.title });
+        fresh.push({ id: a.id, kicker: t ? `ЗАДАЧА ВЫПОЛНЕНА · +${taskXp(t)} XP` : 'ЗАДАЧА ВЫПОЛНЕНА', title: 'Objective complete', sub: t?.title });
         if (t && t.kind === 'REQUIRED') {
           const day = st.tasks.filter((x) => x.date === t.date && x.kind === 'REQUIRED' && x.status !== 'CANCELLED');
           if (day.length > 0 && day.every((x) => x.status === 'COMPLETED')) {
@@ -408,6 +430,137 @@ function ObjectiveWatcher() {
   }, [current]);
 
   return arena ? <ArenaBanner message={current} /> : <HudBanner message={current} />;
+}
+
+interface ProgressSnap {
+  rank: number;
+  badges: number[];
+  challenges: string[];
+  seasons: string[];
+}
+
+/** Празднует новое звание, жетон серии, испытание недели и пройденный сезон */
+function ProgressWatcher() {
+  const p = useProgress();
+  const uid = useAuth((s) => s.uid);
+  useEffect(() => {
+    const key = 'admiral.progress.seen.' + (uid ?? 'local');
+    const cur: ProgressSnap = {
+      rank: p.rank.index,
+      badges: p.badges.filter((b) => b.earned).map((b) => b.days),
+      challenges: p.challenges.filter((c) => c.done).map((c) => c.id),
+      seasons: p.seasons.filter((s) => s.complete).map((s) => s.key),
+    };
+    let prev: ProgressSnap | null = null;
+    try {
+      prev = JSON.parse(localStorage.getItem(key) ?? 'null') as ProgressSnap | null;
+    } catch {
+      prev = null;
+    }
+    // Запоминаем максимум: если снять и снова поставить отметку, второго праздника не будет
+    const merged: ProgressSnap = prev
+      ? {
+          rank: Math.max(prev.rank, cur.rank),
+          badges: [...new Set([...prev.badges, ...cur.badges])],
+          challenges: [...new Set([...prev.challenges.filter((id) => id.startsWith(p.weekStart)), ...cur.challenges])],
+          seasons: [...new Set([...prev.seasons, ...cur.seasons])].slice(-24),
+        }
+      : cur;
+    try {
+      localStorage.setItem(key, JSON.stringify(merged));
+    } catch {
+      /* ignore */
+    }
+    if (!prev) return;
+    const before = prev;
+
+    // Только в ответ на свежее действие — не на загрузку данных из синхронизации
+    const a = useStore.getState().activity[0];
+    const fresh = !!a && Date.now() - new Date(a.at).getTime() < 20_000 && ['TASK_COMPLETED', 'FOCUS_COMPLETED', 'HABIT'].includes(a.type);
+    if (!fresh) return;
+
+    const cine = useStore.getState().settings.cinematics;
+    const shows: { cine: Parameters<typeof playCinematic>[0]; toast: string }[] = [];
+    const rankLine: [string, string] = ['Звание', p.rank.name];
+
+    if (cur.rank > before.rank) {
+      shows.push({
+        toast: `Новое звание: ${p.rank.name}`,
+        cine: {
+          kind: 'debrief',
+          kicker: 'Повышение // новое звание',
+          title: p.rank.name,
+          subtitle: `Ступень ${p.rank.index + 1} из 14`,
+          tone: 'warn',
+          stats: [
+            ['Опыт', `${p.totalXp} XP`],
+            ['Следующее', p.nextRank ? p.nextRank.name : 'Высшее'],
+            ['До него', p.nextRank ? `${p.nextRank.xp - p.totalXp} XP` : '—'],
+            ['Серия', `${p.streak} дн.`],
+          ],
+          objectives: [],
+        },
+      });
+    }
+    const newSeason = p.seasons.find((s) => s.complete && !before.seasons.includes(s.key));
+    if (newSeason) {
+      shows.push({
+        toast: `Сезон пройден! Награда: ${newSeason.reward.name}`,
+        cine: {
+          kind: 'debrief',
+          kicker: `Сезон ${newSeason.number} // пройден`,
+          title: 'Сезон взят',
+          subtitle: `Награда: ${newSeason.reward.name}`,
+          tone: 'warn',
+          stats: [['Опыт сезона', `${newSeason.xp} XP`], ['Уровень', '10/10'], ['Награда', newSeason.reward.name], rankLine],
+          objectives: [{ text: 'Награду можно выбрать: «Прогресс» → «Арсенал наград»', done: true }],
+        },
+      });
+    }
+    const newBadge = cur.badges.find((d) => !before.badges.includes(d));
+    if (newBadge) {
+      shows.push({
+        toast: `Жетон серии: ${newBadge} дней подряд`,
+        cine: {
+          kind: 'debrief',
+          kicker: 'Серия // жетон получен',
+          title: `${newBadge} дней подряд`,
+          subtitle: 'Без отговорок',
+          tone: 'warn',
+          stats: [['Серия', `${p.streak} дн.`], ['Рекорд', `${p.bestStreak} дн.`], ['Жетонов', `${cur.badges.length}/3`], rankLine],
+          objectives: p.badges.map((b) => ({ text: `Жетон «${b.days} дней»`, done: b.earned })),
+        },
+      });
+    }
+    const newChallenges = p.challenges.filter((c) => c.done && !before.challenges.includes(c.id));
+    if (newChallenges.length) {
+      const done = p.challenges.filter((c) => c.done).length;
+      const sweep = p.weekSweep;
+      shows.push({
+        toast: sweep ? 'Все испытания недели выполнены!' : `Испытание недели: ${newChallenges[0].title}`,
+        cine: {
+          kind: 'debrief',
+          kicker: sweep ? 'Испытания недели // все три' : 'Испытание недели // выполнено',
+          title: sweep ? 'Неделя взята' : 'Испытание взято',
+          subtitle: sweep ? `${fmtDate(p.weekStart, 'd MMM')} — ${fmtDate(p.weekEnd, 'd MMM')}` : newChallenges[0].title,
+          stats: [
+            ['Награда', `+${newChallenges.length * XP_RULES.CHALLENGE + (sweep ? XP_RULES.WEEK_SWEEP : 0)} XP`],
+            ['Испытаний', `${done}/3`],
+            ['Опыт', `${p.totalXp} XP`],
+            rankLine,
+          ],
+          objectives: p.challenges.map((c) => ({ text: c.title, done: c.done })),
+        },
+      });
+    }
+
+    // Не больше двух заставок подряд, чтобы не вытеснить «Миссия выполнена»
+    for (const s of shows.slice(0, 2)) {
+      if (cine) playCinematic(s.cine);
+      else toast({ title: s.toast, tone: 'success' });
+    }
+  }, [p, uid]);
+  return null;
 }
 
 /** Проигрывает очередь заставок (интро / дебрифинги) по одной */

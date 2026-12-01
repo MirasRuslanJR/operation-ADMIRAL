@@ -99,7 +99,7 @@ export default function ImportOrders() {
 
   return (
     <div>
-      <PageHeader code="10 · IMPORT ORDERS" title="Import Orders" subtitle="Вставьте план, полученный от ChatGPT. Перед сохранением будет показан предварительный просмотр." />
+      <PageHeader code="11 · IMPORT ORDERS" title="Import Orders" subtitle="Вставьте план, полученный от ChatGPT. Перед сохранением будет показан предварительный просмотр." />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex flex-col gap-4 lg:col-span-6 lg:gap-5">

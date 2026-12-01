@@ -80,6 +80,7 @@ export function useMediaQuery(q: string): boolean {
 export type Route =
   | 'command'
   | 'today'
+  | 'progress'
   | 'tasks'
   | 'calendar'
   | 'goals'
@@ -90,7 +91,7 @@ export type Route =
   | 'import'
   | 'settings';
 
-const ROUTES: Route[] = ['command', 'today', 'tasks', 'calendar', 'goals', 'projects', 'analytics', 'review', 'habits', 'import', 'settings'];
+const ROUTES: Route[] = ['command', 'today', 'progress', 'tasks', 'calendar', 'goals', 'projects', 'analytics', 'review', 'habits', 'import', 'settings'];
 
 function readRoute(): { route: Route; query: URLSearchParams } {
   const raw = window.location.hash.replace(/^#\/?/, '');
