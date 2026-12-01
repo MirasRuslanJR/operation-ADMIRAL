@@ -67,7 +67,7 @@ export default function Goals() {
   return (
     <div>
       <PageHeader
-        code="05 · GOALS"
+        code="06 · GOALS"
         title="Goals"
         subtitle="Долгосрочные ориентиры. Прогресс считается только по измеримым данным: этапам, связанным задачам или значению по критерию."
         right={

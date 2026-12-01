@@ -10,6 +10,8 @@ import { useUI } from '../../store/ui';
 import { EASE, cx } from '../ui';
 import { Scramble } from '../fx';
 import { SyncIndicator } from '../sync/SyncUI';
+import { ProgressChip } from '../progress/ProgressStrip';
+import { RewardEmblem } from '../progress/Insignia';
 import { dayStats } from '../../lib/stats';
 import { fmtDate, fmtDuration, fmtTime, fmtWeekday } from '../../lib/time';
 
@@ -28,9 +30,12 @@ export function Background() {
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   const arena = useArena();
+  const emblem = useStore((s) => s.settings.emblem);
   return (
     <button onClick={() => navigate('command')} className="flex items-center gap-3 text-left" aria-label="На главную">
-      {arena ? (
+      {emblem !== 'DEFAULT' ? (
+        <RewardEmblem id={emblem} className="size-9 shrink-0" />
+      ) : arena ? (
         <ArenaEmblem className="size-9 shrink-0" />
       ) : (
       <svg viewBox="0 0 40 40" className="size-9 shrink-0">
@@ -247,6 +252,7 @@ export function TopBar() {
               <span className="num text-sm">{fmtDuration(focusSec)}</span>
             </button>
           )}
+          <ProgressChip />
           <SyncIndicator />
           <MusicButton />
           <button onClick={() => setSearchOpen(true)} className="flex size-9 items-center justify-center rounded-lg border border-line2 text-mute hover:border-line hover:text-ink" aria-label="Поиск" title="Поиск (Ctrl+K)">

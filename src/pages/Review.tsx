@@ -81,7 +81,7 @@ export default function Review() {
   return (
     <div>
       <PageHeader
-        code="08 · WEEKLY REVIEW"
+        code="09 · WEEKLY REVIEW"
         title="Weekly Review"
         subtitle="Анализ недели и конкретные корректирующие действия. Без наказаний и оценок личности."
         right={

@@ -6,6 +6,7 @@ import { useUI } from '../store/ui';
 import { navigate, useMinute, useNow } from '../hooks';
 import { AnimatedNumber, Button, EASE, EmptyState, NoData, Panel, PanelHeader, ProgressBar, ProgressRing, Tag, cx } from '../components/ui';
 import { TaskRow } from '../components/tasks/TaskRow';
+import { ProgressStrip } from '../components/progress/ProgressStrip';
 import { SceneHost } from '../three/SceneHost';
 import { Marquee, Scramble, SectionHead, SplitText, Typewriter } from '../components/fx';
 import { useReducedMotion } from '../hooks';
@@ -118,6 +119,10 @@ export default function CommandCenter() {
       />
       <div className="-mx-4 sm:-mx-6 lg:-mx-8">
         <Marquee items={['Discipline', 'Execution', 'Progress', 'No excuses', 'Clear objectives', 'Measurable progress']} />
+      </div>
+
+      <div className="mt-8 sm:mt-10">
+        <ProgressStrip />
       </div>
 
       <section className="mt-16 sm:mt-24">

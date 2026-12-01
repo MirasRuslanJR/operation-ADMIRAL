@@ -24,7 +24,7 @@ export default function Habits() {
   return (
     <div>
       <PageHeader
-        code="09 · HABITS"
+        code="10 · HABITS"
         title="Habits"
         subtitle="Привычки создаются только вами. Отмечайте выполнение в любой день за последние две недели."
         right={

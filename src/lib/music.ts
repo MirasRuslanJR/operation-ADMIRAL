@@ -48,7 +48,10 @@ const MOTIF: [number, number][] = [
   [57, 4],
 ];
 
-const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+// Музыкальная тема (награда сезона): сдвиг тональности и темпа
+let transpose = 0;
+let tempo = 1;
+const mtof = (m: number) => 440 * Math.pow(2, (m + transpose - 69) / 12);
 
 // ───────── Состояние ─────────
 let ctx: AudioContext | null = null;
@@ -134,7 +137,7 @@ function build(): boolean {
   duck = a.createGain();
   duck.connect(bus);
   arpDelay = a.createDelay(1);
-  arpDelay.delayTime.value = (60 / ARENA_BPM) * 0.75;
+  arpDelay.delayTime.value = ((60 / ARENA_BPM) * 0.75) / tempo;
   const fb = a.createGain();
   fb.gain.value = 0.32;
   const dlp = a.createBiquadFilter();
@@ -438,7 +441,7 @@ function start() {
   current = boosts > 0 ? 'briefing' : baseMode;
   applyMix(0.01);
   step = 0;
-  STEP = style === 'ARENA' ? ARENA_STEP : OPS_STEP;
+  STEP = baseStep();
   nextTime = ctx.currentTime + 0.12;
   if (style === 'OPS') startDrone();
   master.gain.cancelScheduledValues(ctx.currentTime);
@@ -493,7 +496,7 @@ export function setMusicStyle(next: MusicStyle) {
   if (next === style) return;
   if (!timer || !ctx || !master) {
     style = next;
-    STEP = style === 'ARENA' ? ARENA_STEP : OPS_STEP;
+    STEP = baseStep();
     applyMix(0.01);
     return;
   }
@@ -510,7 +513,7 @@ export function setMusicStyle(next: MusicStyle) {
     const now = a.currentTime;
     stopDrone(now);
     style = next;
-    STEP = style === 'ARENA' ? ARENA_STEP : OPS_STEP;
+    STEP = baseStep();
     step = 0;
     nextTime = now + 0.1;
     applyMix(0.01);
@@ -519,6 +522,31 @@ export function setMusicStyle(next: MusicStyle) {
     m.gain.setValueAtTime(0, now);
     m.gain.linearRampToValueAtTime(volume * 0.95, now + 1.8);
   }, 700);
+}
+
+function baseStep() {
+  return (style === 'ARENA' ? ARENA_STEP : OPS_STEP) / tempo;
+}
+
+const THEMES: Record<string, { transpose: number; tempo: number }> = {
+  DEFAULT: { transpose: 0, tempo: 1 },
+  storm: { transpose: 2, tempo: 1.12 },
+  night: { transpose: -3, tempo: 0.9 },
+  summit: { transpose: 3, tempo: 1.06 },
+};
+
+/** Музыкальная тема — награда сезона: другая тональность и темп у обеих партитур */
+export function setMusicTheme(id: string) {
+  const th = THEMES[id] ?? THEMES.DEFAULT;
+  if (th.transpose === transpose && th.tempo === tempo) return;
+  transpose = th.transpose;
+  tempo = th.tempo;
+  STEP = baseStep();
+  if (ctx && arpDelay) arpDelay.delayTime.setTargetAtTime(((60 / ARENA_BPM) * 0.75) / tempo, ctx.currentTime, 0.1);
+  if (timer && ctx && style === 'OPS' && !switching) {
+    stopDrone(ctx.currentTime + 0.5);
+    startDrone();
+  }
 }
 
 export function setMusicMode(mode: MusicMode) {
@@ -898,7 +926,7 @@ function brassNote(t: number, midi: number, dur: number, level = 0.045, dest: Au
 }
 
 function playPhrase(t: number, phrase: [number, number][]) {
-  const beat = ARENA_STEP * 4;
+  const beat = STEP * 4;
   let off = 0;
   for (const [m, beats] of phrase) {
     brassNote(t + off, m, beats * beat * 0.9);
@@ -919,7 +947,7 @@ function arenaStep(s: number, t: number) {
 
   // Пэд и бас-подложка
   if (inChord === 0) {
-    const dur = ARENA_CHORD_STEPS * ARENA_STEP;
+    const dur = ARENA_CHORD_STEPS * STEP;
     for (const m of chord.pad) supersaw(t, dur, m, arena.pad, 0.022, mode === 'focus' ? 900 : 1700);
     supersaw(t, dur, chord.root + 12, arena.pad, 0.018, 500);
   }
@@ -953,7 +981,7 @@ function arenaStep(s: number, t: number) {
     duck.gain.cancelScheduledValues(t);
     duck.gain.setValueAtTime(1, t);
   }
-  if (mode !== 'focus' && inCycle === cycleLen - 16) riser(t, 16 * ARENA_STEP, full ? 1 : 0.55);
+  if (mode !== 'focus' && inCycle === cycleLen - 16) riser(t, 16 * STEP, full ? 1 : 0.55);
 
   // Спиккато струнных восьмыми
   if (mode !== 'focus' && inBar % 2 === 0) {
